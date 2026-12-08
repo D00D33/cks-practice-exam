@@ -165,11 +165,11 @@ cmd_doctor() {
     local virt; virt=$(systemd-detect-virt 2>/dev/null || echo unknown)
     echo "  NOT visible: /sys/kernel/security/apparmor does not exist."
     echo "    kernel module parameter apparmor enabled = $(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || echo n/a);  LSMs = $(cat /sys/kernel/security/lsm 2>/dev/null || echo 'n/a (securityfs not readable)');  virtualisation = $virt"
-    if ! grep -qs ' /sys/kernel/security ' /proc/mounts; then
+    if systemd-detect-virt --container >/dev/null 2>&1; then
+      echo "    this node is a container ($virt): AppArmor belongs to the host kernel, the container cannot see or load profiles, and mounting securityfs does not help."
+      echo "    The two AppArmor questions need a full VM (kubeadm on KVM/VirtualBox/cloud VM); everything else works here."
+    elif ! grep -qs ' /sys/kernel/security ' /proc/mounts; then
       echo "    securityfs is NOT mounted. Try:  sudo mount -t securityfs securityfs /sys/kernel/security   (install.sh does this automatically)"
-    elif [[ $virt == lxc* || $virt == docker || $virt == podman || $virt == systemd-nspawn ]]; then
-      echo "    this node is a container ($virt): AppArmor is controlled by the host kernel and profiles cannot be loaded from inside it."
-      echo "    Use a real VM (kubeadm on a full VM) for the AppArmor questions; the rest of the exam works as is."
     else
       echo "    securityfs is mounted but has no apparmor directory: the running kernel was booted without AppArmor (check 'cat /proc/cmdline' for apparmor=0 or a different lsm=)."
     fi
