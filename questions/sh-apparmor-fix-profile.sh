@@ -76,7 +76,9 @@ This node cannot load AppArmor profiles into its kernel, so this exercise is che
 loaded). The profile $W/$PROF.profile was written for the specification below
 but does not work: the parser may reject it, or it may not do what the specification says.
 Find EVERY problem and fix the file in place (same file name). Check the syntax with apparmor_parser in
-parse-only mode (-Q skips the kernel load; -K skips the cache).
+parse-only mode (-Q skips the kernel load; -K skips the cache). Judge the result by the exit
+status (echo $?): 0 = valid. The warning "Cache read/write disabled: interface file missing" is expected on
+this node and is harmless.
 
   Specification
      - profile name exactly  $PROF , ENFORCE mode
@@ -134,7 +136,8 @@ q_check() {
 
 q_solution() {
   cat <<EOF
-apparmor_parser -QK $W/$PROF.profile      # prints the first error: line number + reason (missing comma, unknown include...)
+apparmor_parser -QK $W/$PROF.profile; echo "exit=$?"      # a syntax error prints line number + reason and exits non-zero (missing comma, unknown include...)
+# "Cache read/write disabled: interface file missing" is only a warning on a node without AppArmor in the kernel
 # problems planted in this draft: $FAULTS
 #   comma = a rule without its trailing comma   include = #include <abstractions/bse> (no such file)   name = profile name differs from the spec
 #   complain = flags=(complain) left on          extra = a deny that blocks normal work (/tmp)        wrongpath = the first restriction targets the wrong thing

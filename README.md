@@ -68,7 +68,7 @@ Tools missing on the node simply remove the questions that need them from the po
 
 ## What you get after `submit`
 
-A markdown report in `~/.cks-practice/reports/`: total score vs the 67% pass mark, a per-domain table against the exam weights, a prioritized **"what to study next"** list (weak domains first, with doc links), and for every question the checks you passed or failed plus the **full solution**.
+A plain-text report in `~/.cks-practice/reports/` (78 columns, no markup: read it with `cat` or `vim`; `cks-exam report` prints the newest): total score vs the 67% pass mark, a score per question, a per-domain table against the exam weights, a prioritized **"what to study next"** list (weak domains first, with doc links), and for every question the checks you passed or failed plus the **full solution**.
 
 ## Question bank
 

@@ -72,7 +72,8 @@ install_kube_bench() {
 
 # The falco deb's post-install script builds a kernel driver (needs kernel headers) and fails without them, which leaves the
 # package half-configured and breaks EVERY later apt-get call. We only need falco to validate rule files, so skip the driver.
-export FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=none FALCOCTL_ENABLED=no
+# modern_ebpf is built into the falco binary: no kernel module, no kernel headers, nothing to compile
+export FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=modern_ebpf FALCOCTL_ENABLED=no
 repair_falco_dpkg() {
   dpkg -s falco 2>/dev/null | grep -q '^Status: install ok installed' && return 0
   [[ -x /usr/bin/falco ]] || return 1
@@ -87,7 +88,7 @@ install_falco() {
      && gpg --batch --yes --dearmor -o /usr/share/keyrings/falco-archive-keyring.gpg /tmp/falco.asc \
      && echo "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main" > /etc/apt/sources.list.d/falcosecurity.list \
      && apt-get update -y \
-     && { DEBIAN_FRONTEND=noninteractive apt-get install -y falco || repair_falco_dpkg; }; then
+     && { DEBIAN_FRONTEND=noninteractive FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=modern_ebpf FALCOCTL_ENABLED=no apt-get install -y falco || repair_falco_dpkg; }; then
     :
   else
     echo "falco apt install failed - trying the static tarball"

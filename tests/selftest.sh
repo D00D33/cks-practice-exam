@@ -202,11 +202,11 @@ DESC="solutions locked during exam"; t bash -c "! '$EX' solution 1 >/dev/null 2>
 DESC="second start refused"; t bash -c "! '$EX' start >/dev/null 2>&1"
 out=$("$EX" submit --yes 2>&1); rc=$?
 DESC="submit exits 0 and prints a score"; t grep -q '^Score: ' <<< "$out"
-rep=$(ls "$CKS_HOME"/reports/report-*.md 2>/dev/null | head -1)
+rep=$(ls "$CKS_HOME"/reports/report-*.txt 2>/dev/null | head -1)
 DESC="jq -e on empty input fails (old-jq guard)"; t bash -c "source '$ROOT/lib/common.sh'; ! { printf '' | jq -e '.a == 1'; }"
 DESC="untouched exam scores 0 (no credit for vacuous/guard checks)"; t grep -qE '^Score: 0(\.0)? / ' <<< "$out"
 DESC="report file written"; t test -s "$rep"
-DESC="report has solutions + study plan"; t bash -c "grep -q '## What to study next' '$rep' && grep -q '<summary>Solution' '$rep' && grep -q '## By domain' '$rep'"
+DESC="report is plain text (no markdown/html) with scores, solutions and study plan"; t bash -c "grep -q 'WHAT TO STUDY NEXT' '$rep' && grep -q 'SOLUTION (one way' '$rep' && grep -q 'SCORE BY EXAM DOMAIN' '$rep' && grep -q 'SCORE BY QUESTION' '$rep' && ! grep -qE '^#+ |(^| )[*][*][A-Za-z]|<details>|[]]\(http' '$rep' && ! awk 'length(\$0) > 400' '$rep' | grep -q ."
 DESC="solutions unlocked after submit"; t bash -c "'$EX' solution 1 | grep -q 'Solution 1'"
 "$EX" reset >/dev/null 2>&1
 DESC="reset removes state"; t test ! -d "$CKS_HOME/state"

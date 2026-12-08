@@ -285,10 +285,10 @@ EOF
 cmd_list() {
   need_exam; local n=0 id
   echo "Time left: $(fmt "$(remaining)")  (seed $SEED)"
-  while read -r id; do
+  while read -r id <&3; do
     n=$((n + 1)); load_q "$n"
     printf '%2d. [%-3s] %-62s %s pts\n' "$n" "$DOMAIN" "$TITLE" "$POINTS"
-  done < "$STATE/questions"
+  done 3< "$STATE/questions"
 }
 
 # highlight: bold-cyan every generated name/namespace/port/path value of the question in the task text
@@ -368,6 +368,44 @@ cmd_solution() {
   load_q "${1:?usage: cks-exam solution N}"; echo "=== Solution $1: $TITLE ==="; q_solution
 }
 
+# ---- plain-text report helpers (the report is read with cat or vim: 78 columns, no markup) ----
+txt_rule() { printf '%78s\n' '' | tr ' ' "${1:--}"; }
+# txt_wrap PREFIX TEXT [INDENT]: wrap TEXT to 78 columns after PREFIX, continuation lines aligned under the text
+txt_wrap() {
+  local pre=" $1" pad; pad=$(printf '%*s' "${#pre}" '')
+  printf '%s' "$2" | fold -s -w $((77 - ${#pre})) | sed 's/[[:space:]]*$//' | awk -v f="$pre" -v p="$pad" 'NR==1{print f $0; next}{print p $0}'
+}
+# txt_fill WIDTH : reflow prose to WIDTH columns. A bullet/number starts a paragraph; following lines that continue it (same text
+# indent, no bullet, no column-aligned spacing) are joined; the hanging indent is kept. Blank lines and aligned lists stay as they are.
+txt_fill() {
+  awk -v W="$1" '
+    function rep(n,   s) { s = ""; while (n-- > 0) s = s " "; return s }
+    function flush(   n, i, line) {
+      if (lead == "" && txt == "") return
+      n = split(txt, w, / +/); line = lead
+      for (i = 1; i <= n; i++) {
+        if (w[i] == "") continue
+        if (length(line) > ind && length(line) + 1 + length(w[i]) > W) { print line; line = pad w[i] }
+        else if (length(line) > ind) line = line " " w[i]
+        else line = line w[i]
+      }
+      print line; lead = ""; txt = ""; ind = 0; pad = ""; have = 0
+    }
+    { sub(/[ \t]+$/, "") }
+    $0 == "" { flush(); print ""; next }
+    {
+      match($0, /^[ ]*([-*] |[0-9]+[.)] )?/); li = RLENGTH; ll = substr($0, 1, li); rest = substr($0, li + 1)
+      bullet = (ll ~ /[-*0-9]/); aligned = (rest ~ /[^ ] {2,}[^ ]/)
+      textind = li; plainind = match($0, /[^ ]/) - 1
+      if (have && !bullet && !aligned && !pendaligned && plainind == ind) { txt = txt " " rest; next }
+      flush()
+      lead = ll; txt = rest; ind = li; pad = rep(li); have = 1; pendaligned = aligned
+    }
+    END { flush() }'
+}
+# txt_item MARK POINTS TEXT : "  [x] (2)  text" with a hanging indent
+txt_item() { local pre="$1"; [[ -n $2 ]] && pre="$1 $2"; txt_wrap "   $(printf '%-9s' "$pre") " "$3"; }
+
 cmd_submit() {
   need_exam
   if [[ ${1:-} != --yes ]]; then
@@ -378,84 +416,99 @@ cmd_submit() {
   total=$(wc -l < "$STATE/questions")
   declare -A dom_e=() dom_m=() ; local d
   for d in "${DOMAINS[@]}"; do dom_e[$d]=0; dom_m[$d]=0; done
-  rm -f "$STATE/body.md"
-  local report; report=$REPORTS/report-$(date +%Y%m%d-%H%M%S)-seed$SEED.md
-  local body="" earned_all=0 max_all=0 weak_study=()
+  rm -f "$STATE/body.txt"
+  local report; report=$REPORTS/report-$(date +%Y%m%d-%H%M%S)-seed$SEED.txt
+  local earned_all=0 max_all=0 weak_study=() summary="" st
 
   echo "Grading $total questions..."
-  while read -r id; do
+  while read -r id <&3; do
     n=$((n + 1)); load_q "$n"; grade_question
     echo "  Q$n $(printf '%5s / %s' "$Q_SCORE" "$POINTS")  $TITLE"
     dom_e[$DOMAIN]=$(awk -v a="${dom_e[$DOMAIN]}" -v b="$Q_SCORE" 'BEGIN{print a+b}')
     dom_m[$DOMAIN]=$(awk -v a="${dom_m[$DOMAIN]}" -v b="$POINTS" 'BEGIN{print a+b}')
     earned_all=$(awk -v a="$earned_all" -v b="$Q_SCORE" 'BEGIN{print a+b}')
     max_all=$(awk -v a="$max_all" -v b="$POINTS" 'BEGIN{print a+b}')
+    st=PARTIAL
+    awk -v e="$Q_EARNED" -v t="$Q_TOTAL" 'BEGIN{exit !(e >= t)}' && st=FULL
+    awk -v e="$Q_EARNED" 'BEGIN{exit !(e <= 0)}' && st=ZERO
+    summary+=$(printf ' Q%-3s %6s / %-4s %-8s %s' "$n" "$Q_SCORE" "$POINTS" "$st" "$(printf '%s' "$TITLE" | cut -c1-48)")$'\n'
     {
-      printf '\n### Q%d. %s  \n**%s / %s pts** - %s\n\n' "$n" "$TITLE" "$Q_SCORE" "$POINTS" "${DOMAIN_NAME[$DOMAIN]}"
-      echo "<details><summary>Task as given</summary>"; echo; echo '```'; q_task; echo '```'; echo; echo "</details>"; echo
-      while IFS='|' read -r w r dsc; do [[ $r == P ]] && echo "- [x] ($w) $dsc" || echo "- [ ] ($w) $dsc"; done < "$RESULT_FILE"
-      echo; echo "<details><summary>Solution</summary>"; echo; echo '```'; q_solution; echo '```'; echo; echo "</details>"
+      echo; txt_rule =; printf ' Q%s   %s / %s points   [%s]\n' "$n" "$Q_SCORE" "$POINTS" "${DOMAIN_NAME[$DOMAIN]}"
+      txt_wrap '' "$TITLE" 1; txt_rule =
+      echo; echo " TASK AS GIVEN"; q_task | txt_fill 74 | sed 's/^\(.\)/    \1/'
+      echo; echo " WHAT WAS CHECKED   ([x] earned, [ ] missed; the number is the points)"
+      while IFS='|' read -r w r dsc; do
+        if [[ $r == P ]]; then txt_item "[x]" "$w" "$dsc"; else txt_item "[ ]" "$w" "$dsc"; fi
+      done < "$RESULT_FILE"
+      echo; echo " SOLUTION (one way to do it)"; q_solution | sed 's/[[:space:]]*$//; s/^\(.\)/    \1/'
       if awk -v e="$Q_EARNED" -v t="$Q_TOTAL" 'BEGIN{exit !(e < t)}'; then
-        echo; echo "**Study:**"; local s; for s in "${STUDY[@]}"; do echo "- [${s%%|*}](${s#*|})"; done
+        echo; echo " STUDY THIS (docs you may open in the real exam)"
+        local s; for s in "${STUDY[@]}"; do echo "    - ${s%%|*}"; echo "      ${s#*|}"; done
       fi
-    } >> "$STATE/body.md"
+    } >> "$STATE/body.txt"
     if awk -v e="$Q_EARNED" -v t="$Q_TOTAL" 'BEGIN{exit !(e < t)}'; then weak_study+=("${STUDY[@]}"); fi
-  done < "$STATE/questions"
+  done 3< "$STATE/questions"
 
   local pct; pct=$(calc "$earned_all" "$max_all" 100)
   local verdict=FAIL; awk -v p="$pct" -v t="$PASS_PCT" 'BEGIN{exit !(p >= t)}' && verdict=PASS
   {
-    if [[ -n ${TOPIC:-} ]]; then echo "# CKS drill report: ${TOPIC}"; else echo "# CKS practice exam report"; fi; echo
-    echo "- Date: $(date '+%Y-%m-%d %H:%M')  |  Seed: \`$SEED\` (re-run with \`cks-exam $( [[ -n ${TOPIC:-} ]] && echo "drill $TOPIC" || echo start ) --seed $SEED\` for the same questions)"
-    echo "- Time allowed: ${MINUTES} min$( ((over)) && echo "  |  **submitted $(fmt $over) over time**")"
-    echo "- **Score: $earned_all / $max_all = ${pct}%  ->  $verdict** (pass mark ${PASS_PCT}%)"
-    echo; echo "## By domain"; echo
-    echo "| Domain | Exam weight | Score | % | |"; echo "|---|---|---|---|---|"
+    txt_rule =
+    if [[ -n ${TOPIC:-} ]]; then echo " CKS DRILL REPORT: ${TOPIC}"; else echo " CKS PRACTICE EXAM REPORT"; fi
+    txt_rule =
+    printf ' %-8s %s\n' Date "$(date '+%Y-%m-%d %H:%M')"
+    printf ' %-8s %s   (same questions again: cks-exam %s --seed %s)\n' Seed "$SEED" "$( [[ -n ${TOPIC:-} ]] && echo "drill $TOPIC" || echo start )" "$SEED"
+    printf ' %-8s %s min allowed%s\n' Time "$MINUTES" "$( ((over)) && echo ", submitted $(fmt $over) over time")"
+    printf ' %-8s %s / %s points = %s%%   ->  %s   (pass mark %s%%)\n' Score "$earned_all" "$max_all" "$pct" "$verdict" "$PASS_PCT"
+    echo; txt_rule -; echo " SCORE BY QUESTION"; txt_rule -
+    printf '%s' "$summary"
+    echo; txt_rule -; echo " SCORE BY EXAM DOMAIN"; txt_rule -
+    printf ' %-42s %6s  %-9s %6s  %s\n' Domain Weight Points Percent Status
     local p flag; local order=()
     for d in "${DOMAINS[@]}"; do
       p=$(calc "${dom_e[$d]}" "${dom_m[$d]}" 100)
-      flag=ok; awk -v p="$p" -v t="$PASS_PCT" 'BEGIN{exit !(p < t)}' && flag="**weak**"
-      [[ ${dom_m[$d]} == 0 ]] && { p="-"; flag="n/a"; }
-      echo "| ${DOMAIN_NAME[$d]} | ${DOMAIN_WEIGHT[$d]}% | ${dom_e[$d]} / ${dom_m[$d]} | $p | $flag |"
+      flag=ok; awk -v p="$p" -v t="$PASS_PCT" 'BEGIN{exit !(p < t)}' && flag="WEAK"
+      [[ ${dom_m[$d]} == 0 ]] && { p="-"; flag="not asked"; }
+      printf ' %-42s %5s%%  %-9s %6s  %s\n' "${DOMAIN_NAME[$d]}" "${DOMAIN_WEIGHT[$d]}" "${dom_e[$d]}/${dom_m[$d]}" "$p" "$flag"
       [[ $p != "-" ]] && order+=("$p:$d")
     done
-    echo; echo "## What to study next"; echo
+    echo; txt_rule -; echo " WHAT TO STUDY NEXT (weakest domain first)"; txt_rule -
     local sorted; sorted=$(printf '%s\n' "${order[@]}" | sort -t: -k1,1n)
-    local pp dd any=0
+    local pp dd any=0 k=0
     while IFS=: read -r pp dd; do
       [[ -z $dd ]] && continue
       if awk -v p="$pp" -v t="$PASS_PCT" 'BEGIN{exit !(p < t)}'; then
-        any=1; echo "1. **${DOMAIN_NAME[$dd]}** (${pp}%): ${DOMAIN_STUDY[$dd]} <${DOMAIN_LINK[$dd]}>"
+        any=1; k=$((k + 1)); txt_wrap "$k. " "${DOMAIN_NAME[$dd]} (${pp}%): ${DOMAIN_STUDY[$dd]}"; echo "    ${DOMAIN_LINK[$dd]}"
       fi
     done <<< "$sorted"
-    ((any)) || echo "No domain below the pass mark. Re-roll a new seed and try to beat your time."
+    ((any)) || echo " No domain is below the pass mark. Roll a new seed and try to beat your time."
     if ((${#weak_study[@]})); then
-      echo; echo "Specific references for the tasks you missed:"; echo
-      printf '%s\n' "${weak_study[@]}" | sort -u | while read -r s; do echo "- [${s%%|*}](${s#*|})"; done
+      echo; echo " Specific references for the tasks you missed:"
+      printf '%s\n' "${weak_study[@]}" | sort -t'|' -k2,2 -u | sort | while read -r s; do echo "    - ${s%%|*}"; echo "      ${s#*|}"; done
     fi
-    echo; echo "## Per-question detail and solutions"
-    cat "$STATE/body.md"
+    echo; txt_rule -; echo " PER-QUESTION DETAIL AND SOLUTIONS"; txt_rule -
+    cat "$STATE/body.txt"
+    echo; txt_rule =; echo " END OF REPORT"; txt_rule =
   } > "$report"
-  rm -f "$STATE/body.md"
+  rm -f "$STATE/body.txt"
   sed -i 's/^SUBMITTED=.*/SUBMITTED=1/' "$STATE/exam.env"
 
   echo; echo "Score: $earned_all / $max_all = ${pct}% -> $verdict"
   for d in "${DOMAINS[@]}"; do ((${dom_m[$d]%.*} > 0)) && printf '  %-42s %5s / %s\n' "${DOMAIN_NAME[$d]}" "${dom_e[$d]}" "${dom_m[$d]}"; done
-  echo; echo "Full report with solutions + study plan: $report"
+  echo; echo "Full report with solutions + study plan (plain text):  cat $report    or    vim $report"
   echo "Run 'cks-exam reset' to undo the exam changes on the cluster."
 }
 
-cmd_report() { local r; r=$(ls -t "$REPORTS"/report-*.md 2>/dev/null | head -1); [[ -n $r ]] && cat "$r" || die "no reports yet"; }
+cmd_report() { local r; r=$(ls -t "$REPORTS"/report-*.txt "$REPORTS"/report-*.md 2>/dev/null | head -1); [[ -n $r ]] && cat "$r" || die "no reports yet"; }
 
 cmd_reset() {
   [[ -f $STATE/questions ]] || { rm -rf "$STATE"; echo "nothing to reset"; return 0; }
   [[ -f $STATE/exam.env ]] && source "$STATE/exam.env"
   local n=0 id
   echo "Cleaning up..."
-  while read -r id; do
+  while read -r id <&3; do
     n=$((n + 1)); load_q "$n"
     if declare -F q_cleanup >/dev/null; then ( q_cleanup ) >/dev/null 2>&1; else ( default_cleanup ) >/dev/null 2>&1; fi
-  done < "$STATE/questions"
+  done 3< "$STATE/questions"
   local restarted=0 f b
   if [[ -f $STATE/backup/index ]]; then
     while IFS='|' read -r f b; do cp -a "$b" "$f"; [[ $f == */kubelet/* ]] && restarted=1; done < "$STATE/backup/index"

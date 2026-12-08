@@ -88,7 +88,8 @@ q_task() {
 This node cannot load AppArmor profiles into its kernel, so this exercise is checked statically: nothing
 is loaded and no Pod may be created (do NOT kubectl apply the Pod; the kubelet would refuse it).
 Check each profile's syntax with apparmor_parser in parse-only mode (-Q: it does everything except
-load the profile). Work in $W.
+load the profile). Judge the result by the exit status (echo $?): 0 = valid. The warning
+"Cache read/write disabled: interface file missing" is expected on this node and is harmless. Work in $W.
 
   1. Write the AppArmor profile $W/$PROF.profile
      The profile NAME inside the file must be exactly  $PROF  (ENFORCE mode) and it must
@@ -210,7 +211,8 @@ q_solution() {
     echo "cat > $W/$PROF2.profile <<'PROFILE'"; _prof_text "$PROF2" attach_disconnected "$(_first)"; echo "PROFILE"
   fi
   cat <<EOF
-apparmor_parser -QK $W/$PROF.profile && apparmor_parser -QK $W/$PROF2.profile      # silence = valid
+apparmor_parser -QK $W/$PROF.profile; echo "exit=$?"; apparmor_parser -QK $W/$PROF2.profile; echo "exit=$?"
+# exit=0 means valid. A "Cache read/write disabled: interface file missing" line is only a warning: this node has no AppArmor in the kernel
 
 # $W/pod.yaml - the profile reference is the profile NAME inside the file ($PROF), never the file name ($PROF.profile).
 # 'Localhost' needs localhostProfile; RuntimeDefault/Unconfined must NOT have one; a container-level appArmorProfile
