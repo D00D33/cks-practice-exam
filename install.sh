@@ -137,6 +137,11 @@ chmod +x "$HERE/bin/cks-exam"
 ln -sf "$HERE/bin/cks-exam" /usr/local/bin/cks-exam
 mkdir -p /opt/cks
 
+# AppArmor needs securityfs; some images leave it unmounted even though the kernel supports AppArmor
+if [[ ! -d /sys/kernel/security/apparmor ]] && ! grep -qs ' /sys/kernel/security ' /proc/mounts; then
+  mount -t securityfs securityfs /sys/kernel/security 2>/dev/null && echo "mounted securityfs on /sys/kernel/security"
+fi
+
 say "Tool check (missing tools just remove the matching questions from the pool)"
 for t in kubectl jq openssl trivy bom kube-bench etcdctl hexdump crictl aa-status apparmor_parser falco curl python3; do
   if command -v "$t" >/dev/null; then printf '  ok       %s\n' "$t"; else printf '  missing  %s\n' "$t"; fi
