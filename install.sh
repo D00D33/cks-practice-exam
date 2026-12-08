@@ -29,61 +29,84 @@ say "Cluster"
 echo "server: $(kubectl version 2>/dev/null | grep -i server || echo unknown)   (ValidatingAdmissionPolicy / appArmorProfile questions want >= v1.30)"
 echo "nodes: $(kubectl get nodes --no-headers | wc -l)  (single control-plane node recommended: pods must land on the node you edit)"
 
+warn() { printf '\033[33mWARNING: %s\033[0m\n' "$*"; }
+# Optional tools must never abort the installer: every step is a function that returns non-zero on failure
+# (explicit `|| return 1`, because errexit is ignored inside functions called from an `if`).
+latest_tag() { curl -fsSIL --connect-timeout 15 -o /dev/null -w '%{url_effective}' "https://github.com/$1/releases/latest" 2>/dev/null | sed 's#.*/tag/##'; }   # no API token / rate limit
+fetch() { curl -fsSL --retry 2 --connect-timeout 15 "$1" -o "$2"; }
+step() { # step "name" "manual hint" function...
+  local name=$1 hint=$2; shift 2; say "$name"
+  if "$@"; then :; else warn "$name could not be installed here. Questions that need it are skipped. Manual install: $hint"; fi
+}
+
+install_trivy() {
+  local tmp; tmp=$(mktemp -d) || return 1
+  fetch https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh "$tmp/install.sh" || return 1
+  sh "$tmp/install.sh" -b /usr/local/bin || return 1
+  rm -rf "$tmp"; command -v trivy >/dev/null
+}
+
+install_bom() {
+  local name ok=0   # release asset names have changed between versions: try the known patterns, then `go install`
+  for name in "bom-$KB_ARCH-linux" "bom-linux-$KB_ARCH" "bom-linux" "bom"; do
+    if fetch "https://github.com/kubernetes-sigs/bom/releases/latest/download/$name" /usr/local/bin/bom \
+       && chmod +x /usr/local/bin/bom && bom version >/dev/null 2>&1; then ok=1; break; fi    # an HTML error page is not a binary
+    rm -f /usr/local/bin/bom
+  done
+  if ((!ok)) && command -v go >/dev/null; then
+    GOBIN=/usr/local/bin go install sigs.k8s.io/bom/cmd/bom@latest && bom version >/dev/null 2>&1 && ok=1
+  fi
+  ((ok)) || return 1
+  bom version 2>&1 | head -3
+}
+
+install_kube_bench() {
+  local tag tmp; tag=$(latest_tag aquasecurity/kube-bench); [[ -n $tag ]] || tag=v0.9.4
+  tmp=$(mktemp -d) || return 1
+  fetch "https://github.com/aquasecurity/kube-bench/releases/download/$tag/kube-bench_${tag#v}_linux_$KB_ARCH.tar.gz" "$tmp/kb.tgz" || return 1
+  tar -xzf "$tmp/kb.tgz" -C "$tmp" || return 1
+  install -m 0755 "$tmp/kube-bench" /usr/local/bin/kube-bench || return 1
+  mkdir -p /etc/kube-bench && cp -r "$tmp/cfg" /etc/kube-bench/ || return 1
+  rm -rf "$tmp"; kube-bench version 2>&1 | head -1
+}
+
+install_falco() {
+  # 1) apt package. 2) fallback: static tarball (the built-in modern-eBPF probe needs no kernel module or dkms)
+  if fetch https://falco.org/repo/falcosecurity-packages.asc /tmp/falco.asc \
+     && gpg --batch --yes --dearmor -o /usr/share/keyrings/falco-archive-keyring.gpg /tmp/falco.asc \
+     && echo "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main" > /etc/apt/sources.list.d/falcosecurity.list \
+     && apt-get update -y \
+     && DEBIAN_FRONTEND=noninteractive FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=none FALCOCTL_ENABLED=no apt-get install -y falco; then
+    :
+  else
+    echo "falco apt install failed - trying the static tarball"
+    rm -f /etc/apt/sources.list.d/falcosecurity.list
+    local ver; ver=$(latest_tag falcosecurity/falco); ver=${ver:-0.41.0}
+    fetch "https://download.falco.org/packages/bin/$(uname -m)/falco-${ver}-$(uname -m).tar.gz" /tmp/falco.tgz || return 1
+    tar -xzf /tmp/falco.tgz --strip-components=1 -C / || return 1
+    echo "falco $ver unpacked into /"
+  fi
+  # the question only validates rule files (falco -V); never leave a half-configured service running
+  systemctl disable --now falco falco-modern-bpf falco-bpf falco-kmod 2>/dev/null || true
+  command -v falco >/dev/null && falco --version 2>&1 | head -1
+}
+
 if ((TOOLS)); then
   say "Packages"
   if command -v apt-get >/dev/null; then
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -y
-    apt-get install -y jq openssl curl ca-certificates apparmor apparmor-utils etcd-client python3 iproute2 gnupg
-    command -v hexdump >/dev/null || apt-get install -y bsdextrautils || apt-get install -y bsdmainutils || echo "hexdump missing - the etcd hexdump question will be skipped"
-    command -v crictl >/dev/null || apt-get install -y cri-tools || echo "crictl missing (kubeadm normally brings cri-tools) - the crictl question will be skipped"
+    apt-get update -y || warn "apt-get update reported errors (a broken repository?) - continuing with what is installed"
+    apt-get install -y jq openssl curl ca-certificates apparmor apparmor-utils etcd-client python3 iproute2 gnupg || warn "some packages could not be installed - see the tool check at the end"
+    command -v hexdump >/dev/null || apt-get install -y bsdextrautils || apt-get install -y bsdmainutils || warn "hexdump missing - the etcd hexdump part of the encryption question will be skipped"
+    command -v crictl >/dev/null || apt-get install -y cri-tools || warn "crictl missing (kubeadm normally brings cri-tools) - the crictl question will be skipped"
   else
-    echo "apt-get not found: install jq openssl curl apparmor-utils etcdctl python3 iproute2 yourself."
+    warn "apt-get not found: install jq openssl curl apparmor-utils etcdctl python3 iproute2 yourself."
   fi
 
-  if ! command -v trivy >/dev/null; then
-    say "trivy"
-    curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
-  fi
-
-  if ! command -v bom >/dev/null; then
-    say "bom (SBOM generator)"
-    url=$(curl -sfL https://api.github.com/repos/kubernetes-sigs/bom/releases/latest | jq -r --arg a "$KB_ARCH" '[.assets[] | select((.name | test("linux")) and (.name | test($a)) and (.name | test("sbom|sha|sig|pem|json") | not))] | .[0].browser_download_url // empty')
-    if [[ -n $url ]]; then curl -sfL "$url" -o /usr/local/bin/bom && chmod +x /usr/local/bin/bom && bom version | head -1; else echo "bom download failed - install it from https://github.com/kubernetes-sigs/bom/releases (the SBOM question is skipped without it)"; fi
-  fi
-
-  if ! command -v kube-bench >/dev/null; then
-    say "kube-bench"
-    tag=$(curl -sfL https://api.github.com/repos/aquasecurity/kube-bench/releases/latest | jq -r .tag_name)
-    tmp=$(mktemp -d)
-    curl -sfL "https://github.com/aquasecurity/kube-bench/releases/download/$tag/kube-bench_${tag#v}_linux_$KB_ARCH.tar.gz" | tar -xz -C "$tmp"
-    install -m 0755 "$tmp/kube-bench" /usr/local/bin/kube-bench
-    mkdir -p /etc/kube-bench && cp -r "$tmp/cfg" /etc/kube-bench/
-    rm -rf "$tmp"
-  fi
-
-  if ((WITH_FALCO)) && ! command -v falco >/dev/null; then
-    say "falco"
-    # 1) apt package. 2) fallback: static tarball (the built-in modern-eBPF probe needs no kernel module or dkms)
-    if ! { curl -fsSL https://falco.org/repo/falcosecurity-packages.asc | gpg --batch --yes --dearmor -o /usr/share/keyrings/falco-archive-keyring.gpg \
-        && echo "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main" > /etc/apt/sources.list.d/falcosecurity.list \
-        && apt-get update -y \
-        && DEBIAN_FRONTEND=noninteractive FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=none FALCOCTL_ENABLED=no apt-get install -y falco; }; then
-      echo "falco apt install failed - trying the static tarball"
-      rm -f /etc/apt/sources.list.d/falcosecurity.list
-      ver=$(curl -fsSL https://api.github.com/repos/falcosecurity/falco/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"([0-9][^"]*)".*/\1/')
-      ver=${ver:-0.41.0}
-      if curl -fsSL "https://download.falco.org/packages/bin/$(uname -m)/falco-${ver}-$(uname -m).tar.gz" -o /tmp/falco.tgz \
-         && tar -xzf /tmp/falco.tgz --strip-components=1 -C /; then
-        echo "falco $ver unpacked into /"
-      else
-        echo "falco install failed (apt and tarball). The falco question is skipped; install it by hand: https://falco.org/docs/setup/"
-      fi
-    fi
-    # the question only validates rule files (falco -V); never leave a half-configured service running
-    systemctl disable --now falco falco-modern-bpf falco-bpf falco-kmod 2>/dev/null || true
-    command -v falco >/dev/null && falco --version | head -1
-  fi
+  command -v trivy >/dev/null || step "trivy" "https://trivy.dev/latest/getting-started/installation/" install_trivy
+  command -v bom >/dev/null || step "bom (SBOM generator)" "download bom-$KB_ARCH-linux from https://github.com/kubernetes-sigs/bom/releases to /usr/local/bin/bom and chmod +x" install_bom
+  command -v kube-bench >/dev/null || step "kube-bench" "https://github.com/aquasecurity/kube-bench/releases" install_kube_bench
+  if ((WITH_FALCO)) && ! command -v falco >/dev/null; then step "falco" "https://falco.org/docs/setup/" install_falco; fi
 fi
 
 if command -v crictl >/dev/null && [[ ! -f /etc/crictl.yaml ]]; then
