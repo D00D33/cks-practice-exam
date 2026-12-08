@@ -87,7 +87,7 @@ offline() { # offline ID  setup_cmd  solve_cmd
     RANDOM=$seed; q_params; W=$CKS_WORK/$TAG; RESULT_FILE=$T/res-$id; STATE=$T/st
     # the Windows/MSYS test volume has no POSIX modes: report 444 as 555 so the mode check can be exercised
     [[ $(uname -o) == Msys ]] && stat() { command stat "$@" | sed "s/^444\$/${MODE:-0555}/; s/^0//"; }
-    if [[ $id == sh-apparmor-static ]]; then
+    if [[ $id == sh-apparmor-static || $id == sh-apparmor-fix-attach ]]; then
       kubectl() { local a f=""; while (($#)); do [[ $1 == -f ]] && f=$2; shift; done; "$PYY" "$(cygpath -m "$ROOT/tests/yaml2json.py" 2>/dev/null || echo "$ROOT/tests/yaml2json.py")" < "$f"; }
     fi
     q_setup >/dev/null 2>&1
@@ -106,6 +106,12 @@ solve_sh-apparmor-static() {
   if [[ $FLV == complain ]]; then _prof_text "$PROF2" attach_disconnected,complain "${rs[@]}" > "$W/$PROF2.profile"
   else _prof_text "$PROF2" attach_disconnected "$(_first)" > "$W/$PROF2.profile"; fi
   _pod_yaml "" > "$W/pod.yaml"
+}
+solve_sh-apparmor-fix-profile() { _draft "" > "$W/$PROF.profile"; }
+solve_sh-apparmor-fix-attach() {
+  echo "$PROF" > "$W/profile-name.txt"; has ASK count && echo 3 > "$W/enforce-count.txt"
+  has ASK others && printf '%s\n%s\n' "$CPLX" "$DB" | sort > "$W/others.txt"
+  _wl_yaml "" > "$W/workload.yaml"
 }
 solve_cs-verify-binaries() {
   local g=N$GOOD i n; g=${!g}
@@ -176,8 +182,8 @@ spec:
 YAML
 }
 for s in 7 99 2024; do
-  for id in cs-verify-binaries mlr-audit-log-analysis mlr-falco-log-analysis sc-static-analysis sh-apparmor-static; do
-    [[ $id == sh-apparmor-static && -z $PYY ]] && { ok "$id seed $s: skipped (no python with PyYAML; set CKS_TEST_PYTHON)"; continue; }
+  for id in cs-verify-binaries mlr-audit-log-analysis mlr-falco-log-analysis sc-static-analysis sh-apparmor-static sh-apparmor-fix-profile sh-apparmor-fix-attach; do
+    [[ ( $id == sh-apparmor-static || $id == sh-apparmor-fix-attach ) && -z $PYY ]] && { ok "$id seed $s: skipped (no python with PyYAML; set CKS_TEST_PYTHON)"; continue; }
     out=$(offline "$id" "$s" 2>&1) && ok "$id seed $s: fails untouched, passes solved" || { bad "$id seed $s"; echo "$out" | sed 's/^/        /'; }
   done
 done
@@ -217,7 +223,7 @@ DESC="all drill questions are from the topic's domain"; t bash -c "[[ \$(grep -c
 "$EX" reset >/dev/null 2>&1; "$EX" drill rbac --seed 3 >/dev/null 2>&1
 DESC="drill rbac: ONLY rbac questions, however many exist (fewer than 5 is fine)"; t bash -c "n=\$(wc -l < '$CKS_HOME/state/questions'); [[ \$n -ge 3 && \$n -le 5 && \$(grep -c rbac '$CKS_HOME/state/questions') -eq \$n ]]"
 "$EX" reset >/dev/null 2>&1; CKS_ASSUME_AVAILABLE=1 "$EX" drill apparmor --seed 5 >/dev/null 2>&1
-DESC="drill apparmor: only apparmor questions (no seccomp or other fillers)"; t bash -c "n=\$(wc -l < '$CKS_HOME/state/questions'); [[ \$n -eq 3 && \$(grep -c apparmor '$CKS_HOME/state/questions') -eq \$n ]]"
+DESC="drill apparmor: only apparmor questions (no seccomp or other fillers)"; t bash -c "n=\$(wc -l < '$CKS_HOME/state/questions'); [[ \$n -eq 5 && \$(grep -c apparmor '$CKS_HOME/state/questions') -eq \$n ]]"
 "$EX" reset >/dev/null 2>&1; "$EX" drill ch --seed 3 >/dev/null 2>&1
 DESC="drill is practice mode: solution unlocked"; t bash -c "'$EX' solution 1 | grep -q 'Solution 1'"
 DESC="drill time limit is 8 min per question"; t grep -q 'started: 5 questions, 40 minutes' <<< "$out"
