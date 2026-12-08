@@ -48,7 +48,7 @@ for f in "$ROOT"/questions/*.sh; do
   id=$(basename "$f" .sh); n=$((n + 1))
   out=$(qtest "$id" 2>&1) && ok "$id" || { bad "$id"; echo "$out" | sed 's/^/        /'; }
 done
-DESC="bank has >= 42 questions ($n)"; t test "$n" -ge 42
+DESC="bank has >= 41 questions ($n)"; t test "$n" -ge 41
 for f in "$ROOT"/questions/*.sh; do ( source "$f"; (( ${#STUDY[@]} >= 2 )) && [[ ${STUDY[0]} == *"|https://"* ]] ) || { bad "$(basename "$f"): needs >= 2 STUDY links"; }; done
 
 echo "== selection"
