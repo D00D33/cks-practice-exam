@@ -55,10 +55,25 @@ if ((TOOLS)); then
 
   if ((WITH_FALCO)) && ! command -v falco >/dev/null; then
     say "falco"
-    curl -fsSL https://falco.org/repo/falcosecurity-packages.asc | gpg --dearmor -o /usr/share/keyrings/falco-archive-keyring.gpg
-    echo "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main" > /etc/apt/sources.list.d/falcosecurity.list
-    apt-get update -y
-    FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=none apt-get install -y falco || echo "falco install failed - the falco question will be skipped"
+    # 1) apt package. 2) fallback: static tarball (the built-in modern-eBPF probe needs no kernel module or dkms)
+    if ! { curl -fsSL https://falco.org/repo/falcosecurity-packages.asc | gpg --batch --yes --dearmor -o /usr/share/keyrings/falco-archive-keyring.gpg \
+        && echo "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main" > /etc/apt/sources.list.d/falcosecurity.list \
+        && apt-get update -y \
+        && DEBIAN_FRONTEND=noninteractive FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=none FALCOCTL_ENABLED=no apt-get install -y falco; }; then
+      echo "falco apt install failed - trying the static tarball"
+      rm -f /etc/apt/sources.list.d/falcosecurity.list
+      ver=$(curl -fsSL https://api.github.com/repos/falcosecurity/falco/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"([0-9][^"]*)".*/\1/')
+      ver=${ver:-0.41.0}
+      if curl -fsSL "https://download.falco.org/packages/bin/x86_64/falco-${ver}-x86_64.tar.gz" -o /tmp/falco.tgz \
+         && tar -xzf /tmp/falco.tgz --strip-components=1 -C /; then
+        echo "falco $ver unpacked into /"
+      else
+        echo "falco install failed (apt and tarball). The falco question is skipped; install it by hand: https://falco.org/docs/setup/"
+      fi
+    fi
+    # the question only validates rule files (falco -V); never leave a half-configured service running
+    systemctl disable --now falco falco-modern-bpf falco-bpf falco-kmod 2>/dev/null || true
+    command -v falco >/dev/null && falco --version | head -1
   fi
 fi
 

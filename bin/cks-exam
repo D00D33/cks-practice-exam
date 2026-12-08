@@ -34,7 +34,7 @@ load_q() { # load_q N  -> sources question N and its saved parameters
   # shellcheck disable=SC1090
   [[ -f $STATE/q$n.env ]] && source "$STATE/q$n.env"
   W=$WORK_BASE/${TAG:-none}
-  RESULT_FILE=$STATE/result-$n
+  RESULT_FILE=$STATE/result-$n; CUR_N=$n
 }
 
 qinfo() { # qinfo ID domain|avail  (subshell: does not pollute the runner)
@@ -132,6 +132,13 @@ cmd_start() {
     if ( q_setup ) >> "$STATE/setup.log" 2>&1; then printf '  [%2d/%d] ready\n' "$n" "${#SELECTED[@]}"
     else printf '  [%2d/%d] setup reported errors (see %s)\n' "$n" "${#SELECTED[@]}" "$STATE/setup.log"; fi
   done
+  echo "Recording the starting state (so untouched questions earn nothing)..."
+  n=0
+  for id in "${SELECTED[@]}"; do
+    n=$((n + 1)); load_q "$n"; : > "$RESULT_FILE"
+    ( CKS_BASELINE=1 CKS_FAST=1 q_check ) > /dev/null 2>&1
+    awk -F'|' '$2 == "P" { print NR }' "$RESULT_FILE" > "$STATE/base$n"
+  done
   sed -i "s/^START_TS=.*/START_TS=$(date +%s)/" "$STATE/exam.env"
   cat <<EOF
 
@@ -155,12 +162,24 @@ cmd_list() {
   done < "$STATE/questions"
 }
 
+# highlight: bold-cyan every generated name/namespace/port/path value of the question in the task text
+highlight() {
+  if [[ ! -t 1 || -n ${NO_COLOR:-} ]] || ! command -v perl >/dev/null; then cat; return; fi
+  local p v vals=()
+  for p in "${PARAMS[@]}"; do
+    [[ $p == TAG ]] && continue; v=${!p:-}; ((${#v} >= 3)) && vals+=("$v")
+  done
+  ((${#vals[@]})) || { cat; return; }
+  local alt; alt=$(printf '%s\n' "${vals[@]}" | awk '{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq | paste -sd'\n')
+  CKS_HL="$alt" perl -pe 'BEGIN { my @v = map { quotemeta } split /\n/, $ENV{CKS_HL}; $re = join "|", @v } s/(?<![\w-])($re)(?![\w-])/\e[1;36m$1\e[0m/g'
+}
+
 cmd_q() {
   need_exam; local n=${1:-}; [[ $n =~ ^[0-9]+$ ]] || die "usage: cks-exam q N"
   load_q "$n"
   local left; left=$(remaining)
   echo "=== Question $n/$(wc -l < "$STATE/questions")  [${DOMAIN_NAME[$DOMAIN]}]  $POINTS points   (time left $(fmt "$left")) ==="
-  echo; q_task; echo
+  echo; q_task | highlight; echo
 }
 
 cmd_time() { need_exam; local r; r=$(remaining); if ((r > 0)); then echo "Time left: $(fmt "$r")"; else echo "TIME IS UP ($(fmt $((-r))) over). Submit when ready."; fi; }
@@ -168,7 +187,21 @@ cmd_time() { need_exam; local r; r=$(remaining); if ((r > 0)); then echo "Time l
 grade_question() { # sets Q_EARNED Q_TOTAL Q_SCORE for question already loaded
   : > "$RESULT_FILE"
   ( q_check ) > /dev/null 2>&1
-  read -r Q_EARNED Q_TOTAL < <(awk -F'|' '{t+=$1; if ($2=="P") e+=$1} END{printf "%s %s\n", e+0, t+0}' "$RESULT_FILE")
+  # Checks that already passed on the untouched cluster (state recorded at 'start') are guards:
+  # "left alone", "nothing bad happened", vacuous negatives. They only count once the student has
+  # earned at least one real (non-guard) point in the question.
+  local bf=$STATE/base${CUR_N:-0}
+  [[ -f $bf ]] || : > "$bf"
+  awk -F'|' -v bf="$bf" 'BEGIN { while ((getline l < bf) > 0) b[l] = 1 }
+    { w[NR] = $1; r[NR] = $2; d[NR] = substr($0, length($1) + length($2) + 3); t += $1
+      if ($2 == "P") { if (NR in b) g += $1; else e += $1 } }
+    END { if (e > 0) e += g
+      for (i = 1; i <= NR; i++) { rr = r[i]; dd = d[i]
+        if (rr == "P" && (i in b) && !(e > 0)) { rr = "F"; dd = dd "  [no credit: already true before you started]" }
+        printf "%s|%s|%s\n", w[i], rr, dd > (FILENAME ".graded") }
+      printf "%s %s\n", e + 0, t + 0 }' "$RESULT_FILE" > "$RESULT_FILE.sum"
+  mv "$RESULT_FILE.graded" "$RESULT_FILE" 2>/dev/null
+  read -r Q_EARNED Q_TOTAL < "$RESULT_FILE.sum"
   Q_SCORE=$(calc "$Q_EARNED" "$Q_TOTAL" "$POINTS")
 }
 

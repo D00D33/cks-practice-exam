@@ -44,7 +44,7 @@ EOF
 _policy() { k get validatingadmissionpolicy "$POL" -o json | jq -e '.spec.failurePolicy == "Fail" and (.spec.validations | length) >= 1 and any(.spec.matchConstraints.resourceRules[]; (.resources | index("pods")) and (.operations | index("CREATE")) and (.operations | index("UPDATE")))'; }
 _bind() { k get validatingadmissionpolicybinding "$POL-binding" -o json | jq -e --arg p "$POL" --arg n "$NS" '.spec.policyName == $p and (.spec.validationActions | index("Deny")) and ((.spec.matchResources | tostring) | contains($n))'; }
 _bind2() { k get validatingadmissionpolicybinding "$POL-staging" -o json | jq -e --arg p "$POL" --arg n "$NS2" '.spec.policyName == $p and (.spec.validationActions | index("Deny") | not) and ((.spec.validationActions | index("Warn")) != null) and ((.spec.validationActions | index("Audit")) != null) and ((.spec.matchResources | tostring) | contains($n))'; }
-_denied() { local i; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do _dry "$NS" "$1" >/dev/null 2>&1 || return 0; sleep 2; done; return 1; }
+_denied() { local i; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do _dry "$NS" "$1" >/dev/null 2>&1 || return 0; [[ -n ${CKS_BASELINE:-} ]] || sleep 2; done; return 1; }
 _ok() { _dry "$NS" "$REG/app:1.0"; }
 _init_bad() { ! _init_pod docker.io/library/busybox:1.36 | k -n "$NS" apply --dry-run=server -f -; }
 _init_good() { _init_pod "$REG/init:2.1" | k -n "$NS" apply --dry-run=server -f -; }
