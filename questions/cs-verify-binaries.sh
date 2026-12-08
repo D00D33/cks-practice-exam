@@ -2,6 +2,7 @@
 TITLE="Verify release binaries and install only the genuine one"
 DOMAIN=CS
 TOOLS=(sha512sum sha256sum)
+TOPICS=(binaries checksum)
 POINTS=8
 PARAMS=(TAG GOOD ALGO FMT DIRN KV DV MODE REQ N1 N2 N3 N4)
 STUDY=("Verify binaries with checksums|https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/#validate-the-kubectl-binary-with-checksum-file" "Supply chain security|https://kubernetes.io/docs/concepts/security/supply-chain-security/" "Verify signed Kubernetes artifacts|https://kubernetes.io/docs/tasks/administer-cluster/verify-signed-artifacts/")

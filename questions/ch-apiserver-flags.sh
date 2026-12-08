@@ -2,6 +2,7 @@
 TITLE="Harden kube-apiserver and document its configuration"
 DOMAIN=CH
 TOOLS=(kubectl crictl)
+TOPICS=(apiserver kubelet-api)
 POINTS=9
 PARAMS=(TAG TLSMIN ITEMS NITEMS INFO EVID)
 STUDY=("kube-apiserver reference|https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/" "Admission controllers (NodeRestriction)|https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/#noderestriction" "Debugging Kubernetes nodes with crictl|https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/")

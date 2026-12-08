@@ -2,6 +2,7 @@
 TITLE="Seccomp: choose the right profile mode for each Deployment"
 DOMAIN=SH
 TOOLS=(kubectl)
+TOPICS=(seccomp)
 POINTS=10
 PARAMS=(TAG NS DA DB DC DD DE PROF BLOCK REQ)
 STUDY=("Restrict syscalls with seccomp|https://kubernetes.io/docs/tutorials/security/seccomp/" "Configure a Security Context (seccomp)|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-seccomp-profile-for-a-container" "Seccomp profile fields|https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#security-context" "Seccomp: node configuration (kubelet seccomp root)|https://kubernetes.io/docs/reference/node/seccomp/")

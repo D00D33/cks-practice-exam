@@ -2,6 +2,7 @@
 TITLE="Create an SBOM of an image, read it, and scan the SBOM"
 DOMAIN=SC
 TOOLS=(bom trivy jq)
+TOPICS=(sbom trivy)
 POINTS=10
 PARAMS=(TAG IMG PKG GEN FMT)
 STUDY=("SBOM tool: bom (kubernetes-sigs)|https://github.com/kubernetes-sigs/bom" "Kubernetes SBOM and software supply chain|https://kubernetes.io/docs/concepts/security/supply-chain-security/" "Trivy: SBOM generation|https://trivy.dev/latest/docs/supply-chain/sbom/" "Trivy: scanning an SBOM|https://trivy.dev/latest/docs/target/sbom/" "SPDX specification|https://spdx.github.io/spdx-spec/v2.3/" "CycloneDX specification|https://cyclonedx.org/specification/overview/" "jq manual|https://jqlang.github.io/jq/manual/")

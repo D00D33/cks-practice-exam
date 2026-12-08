@@ -45,3 +45,7 @@ Prefer one hidden consequence over more typing: a fix that breaks something else
 - Randomise WHAT is asked, not only names: `pickset REQ 3 a b c d e` chooses 3 of 5 requirements (list them in PARAMS), `has REQ b` tests membership. q_setup creates only the matching state, q_task prints only the chosen requirements, q_check checks only those, q_solution explains all and says which apply. Offer 2-3 flavours of a scenario (kind, direction, algorithm, tool). The test masks every PARAM value and needs >= 3 distinct task texts in 30 seeds.
 - Declare `TOOLS=(trivy jq ...)` after DOMAIN. Every tool except kubectl must be named in the task text in at least one variant, phrased as an instruction ("scan the image with trivy"). The runner highlights tool names and prints "Tools for this task".
 - Quick check while writing: `bash tests/qcheck.sh <question-id>...` (about 10 s).
+
+## Topics (for `cks-exam drill`)
+
+Declare `TOPICS=(rbac serviceaccount ...)` after TOOLS (lower-case tags; the domain code is added automatically). Reuse existing tags (`cks-exam topics`) so drills find the question; a topic needs several questions to fill a 5-question drill without same-domain fillers.

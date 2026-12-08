@@ -2,6 +2,7 @@
 TITLE="Pod Security Admission: enforce, repair and pre-audit namespaces"
 DOMAIN=SH
 TOOLS=(kubectl)
+TOPICS=(pod-security)
 POINTS=10
 PARAMS=(TAG NS NS3 DEP LEVEL P1 P2 P3 P4 BAD_A BAD_B MODE OPT VPIN)
 STUDY=("Pod Security Admission|https://kubernetes.io/docs/concepts/security/pod-security-admission/" "Pod Security Standards|https://kubernetes.io/docs/concepts/security/pod-security-standards/" "Enforce with namespace labels|https://kubernetes.io/docs/tasks/configure-pod-container/enforce-standards-namespace-labels/" "Migrate to Pod Security Admission (dry-run)|https://kubernetes.io/docs/tasks/configure-pod-container/migrate-from-psp/")

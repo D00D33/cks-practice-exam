@@ -2,6 +2,7 @@
 TITLE="Remove a rogue listening service, keep the legitimate one"
 DOMAIN=SH
 TOOLS=(systemctl ss)
+TOPICS=(systemd host-services)
 POINTS=7
 PARAMS=(TAG PORT PORT2 UNIT UNIT2 REQ ID)
 STUDY=("Reduce host attack surface|https://kubernetes.io/docs/tasks/administer-cluster/securing-a-cluster/" "systemd units|https://www.freedesktop.org/software/systemd/man/systemd.service.html" "CIS Kubernetes benchmark|https://www.cisecurity.org/benchmark/kubernetes" "ss(8)|https://man7.org/linux/man-pages/man8/ss.8.html")

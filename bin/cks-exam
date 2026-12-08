@@ -20,7 +20,7 @@ q_unset() {
   local p
   for p in "${PARAMS[@]:-}"; do [[ -n $p ]] && unset "$p"; done
   unset -f q_params q_setup q_task q_check q_solution q_cleanup q_available 2>/dev/null
-  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES EXCL TOOLS
+  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES EXCL TOOLS TOPICS
 }
 
 load_q() { # load_q N  -> sources question N and its saved parameters
@@ -42,6 +42,7 @@ qinfo() { # qinfo ID domain|avail  (subshell: does not pollute the runner)
     case $2 in
       domain) echo "$DOMAIN" ;;
       excl) echo "${EXCL:-}" ;;
+      topics) echo "${TOPICS[*]:-}" ;;
       avail) [[ -n ${CKS_ASSUME_AVAILABLE:-} ]] || ! declare -F q_available >/dev/null || q_available ;;
     esac )
 }
@@ -85,6 +86,76 @@ select_questions() { # select_questions SEED -> fills SELECTED (domain quotas, s
   SKIPPED=("${skipped[@]}")
 }
 
+
+
+# topic_normalize "Supply Chain Security, rbac" -> "sc,rbac"   (full exam-domain names, with or without spaces/hyphens/case, map to the domain codes)
+topic_normalize() {
+  local raw=${1,,} item out=() key
+  raw=$(printf '%s' "$raw" | tr -c 'a-z0-9,\n' ' ')
+  local IFS=,
+  for item in $raw; do
+    key=$(printf '%s' "$item" | tr -s ' ' | sed 's/^ //; s/ $//')
+    case $key in
+      "cluster setup"|"setup"|cs) out+=(cs) ;;
+      "cluster hardening"|hardening|ch) out+=(ch) ;;
+      "system hardening"|"system"|sh) out+=(sh) ;;
+      "minimize microservice vulnerabilities"|"microservice vulnerabilities"|"microservice"|"microservices"|"minimize microservice"|mmv) out+=(mmv) ;;
+      "supply chain security"|"supply chain"|supply|sc) out+=(sc) ;;
+      "monitoring logging and runtime security"|"monitoring logging runtime security"|"monitoring logging and runtime"|"runtime security"|"monitoring"|"logging"|mlr) out+=(mlr) ;;
+      "") ;;
+      *) out+=("${key// /-}") ;;
+    esac
+  done
+  local IFS=,; echo "${out[*]}"
+}
+
+# all questions usable on this node: sets AVAIL (ids)
+list_available() {
+  AVAIL=(); SKIPPED=(); local f id
+  for f in "$ROOT"/questions/*.sh; do id=$(basename "$f" .sh); if qinfo "$id" avail >/dev/null 2>&1; then AVAIL+=("$id"); else SKIPPED+=("$id"); fi; done
+}
+
+# select_topic SEED COUNT TOPIC[,TOPIC...] -> SELECTED (COUNT questions about the topic(s); a domain code such as sc also works).
+# If fewer questions match, the rest come from the same domain(s) (RELATED_USED says how many).
+select_topic() {
+  RANDOM=$1; local count=$2 want id dom tps t m ex; want=$(topic_normalize "$3")
+  local exact=() related=() order=(); declare -A seen_dom=() used_excl=(); RELATED_USED=0
+  list_available
+  for id in "${AVAIL[@]}"; do
+    dom=$(qinfo "$id" domain); tps=" $(qinfo "$id" topics) ${dom,,} "; m=0
+    for t in ${want//,/ }; do [[ $tps == *" $t "* ]] && m=1; done
+    if ((m)); then exact+=("$id"); seen_dom[$dom]=1; fi
+  done
+  ((${#exact[@]})) || return 1
+  for id in "${AVAIL[@]}"; do
+    [[ " ${exact[*]} " == *" $id "* ]] && continue
+    dom=$(qinfo "$id" domain); [[ -n ${seen_dom[$dom]:-} ]] && related+=("$id")
+  done
+  shuffle exact; shuffle related
+  SELECTED=()
+  for id in "${exact[@]}"; do
+    ((${#SELECTED[@]} >= count)) && break
+    ex=$(qinfo "$id" excl); if [[ -n $ex && -n ${used_excl[$ex]:-} ]]; then continue; fi
+    SELECTED+=("$id"); [[ -n $ex ]] && used_excl[$ex]=1
+  done
+  for id in "${related[@]}"; do
+    ((${#SELECTED[@]} >= count)) && break
+    ex=$(qinfo "$id" excl); if [[ -n $ex && -n ${used_excl[$ex]:-} ]]; then continue; fi
+    SELECTED+=("$id"); RELATED_USED=$((RELATED_USED + 1)); [[ -n $ex ]] && used_excl[$ex]=1
+  done
+  shuffle SELECTED
+}
+
+cmd_topics() {
+  list_available; local id dom t; declare -A cnt=() dn=()
+  for id in "${AVAIL[@]}"; do dom=$(qinfo "$id" domain); dn[$dom]=$(( ${dn[$dom]:-0} + 1 )); for t in $(qinfo "$id" topics); do cnt[$t]=$(( ${cnt[$t]:-0} + 1 )); done; done
+  echo "General topics (the exam domains):  cks-exam drill \"Supply Chain Security\"   (or: sc)"
+  for dom in "${DOMAINS[@]}"; do printf '  %-42s %-4s %s questions\n' "${DOMAIN_NAME[$dom]}" "${dom,,}" "${dn[$dom]:-0}"; done
+  echo; echo "Specific topics (questions on this node):"
+  for t in "${!cnt[@]}"; do printf '%s\n' "$t ${cnt[$t]}"; done | sort | awk '{printf "  %-18s %s\n", $1, $2}'
+  echo; echo "Several at once, comma separated:  cks-exam drill rbac,serviceaccount   or   cks-exam drill \"System Hardening,Supply Chain Security\""
+}
+
 # ---------------------------------------------------------------- helpers
 need_exam() {
   [[ -f $STATE/exam.env ]] || die "no exam in progress. Run: cks-exam start"
@@ -104,13 +175,16 @@ preflight() {
 
 # ---------------------------------------------------------------- commands
 cmd_start() {
-  local seed="" minutes=$DEFAULT_MIN practice=0 force=0
+  local seed="" minutes=$DEFAULT_MIN practice=0 force=0 topic="" count=5 minutes_set=0 strict=0
   while (($#)); do
     case $1 in
       --seed) seed=${2:?}; shift ;;
-      --minutes) minutes=${2:?}; shift ;;
+      --minutes) minutes=${2:?}; minutes_set=1; shift ;;
       --practice) practice=1 ;;
       --force) force=1 ;;
+      --topic) topic=${2:?}; shift ;;
+      --count) count=${2:?}; shift ;;
+      --strict) strict=1 ;;
       *) die "unknown option: $1" ;;
     esac; shift
   done
@@ -122,11 +196,20 @@ cmd_start() {
   mkdir -p "$STATE" "$REPORTS" "$WORK_BASE"
   [[ -n $seed ]] || seed=$(( $(od -An -N2 -tu2 /dev/urandom) % 32767 + 1 ))
   [[ $seed =~ ^[0-9]+$ ]] || die "--seed must be a number"
-  select_questions "$seed"
-  ((${#SELECTED[@]} == EXAM_SIZE)) || warn "only ${#SELECTED[@]} questions available (wanted $EXAM_SIZE) - run ./install.sh to add tools"
+  if [[ -n $topic ]]; then
+    [[ $count =~ ^[0-9]+$ ]] && ((count >= 1)) || die "--count must be a positive number"
+    select_topic "$seed" "$count" "$topic" || die "no question matches topic '$topic' on this node. Try: cks-exam topics"
+    ((minutes_set)) || minutes=$((count * 8))
+    ((strict)) || practice=1
+    ((RELATED_USED)) && warn "only $((${#SELECTED[@]} - RELATED_USED)) question(s) match '$topic'; $RELATED_USED more come from the same domain"
+    ((${#SELECTED[@]} == count)) || warn "only ${#SELECTED[@]} questions available (wanted $count)"
+  else
+    select_questions "$seed"
+    ((${#SELECTED[@]} == EXAM_SIZE)) || warn "only ${#SELECTED[@]} questions available (wanted $EXAM_SIZE) - run ./install.sh to add tools"
+  fi
   ((${#SKIPPED[@]})) && warn "unavailable on this node (missing tools): ${SKIPPED[*]}"
   printf '%s\n' "${SELECTED[@]}" > "$STATE/questions"
-  { echo "SEED=$seed"; echo "MINUTES=$minutes"; echo "START_TS=$(date +%s)"; echo "PRACTICE=$practice"; echo "SUBMITTED=0"; } > "$STATE/exam.env"
+  { echo "SEED=$seed"; echo "MINUTES=$minutes"; echo "START_TS=$(date +%s)"; echo "PRACTICE=$practice"; echo "SUBMITTED=0"; echo "TOPIC=${topic:-}"; } > "$STATE/exam.env"
 
   echo "Preparing the cluster (seed $seed) - this can take a few minutes..."
   local n=0 id
@@ -150,14 +233,14 @@ cmd_start() {
   sed -i "s/^START_TS=.*/START_TS=$(date +%s)/" "$STATE/exam.env"
   cat <<EOF
 
-=== CKS practice exam started: ${#SELECTED[@]} questions, $minutes minutes ===
+=== $( [[ -n $topic ]] && echo "CKS drill on '$topic'" || echo "CKS practice exam" ) started: ${#SELECTED[@]} questions, $minutes minutes ===
   cks-exam list        question overview + time left
   cks-exam q N         show question N
   cks-exam time        time remaining
   cks-exam submit      grade everything and get your report
 Work as root on this node. Nothing is graded until you submit.
 EOF
-  ((practice)) && echo "Practice mode: 'cks-exam check N' and 'cks-exam solution N' are unlocked."
+  ((practice)) && echo "Practice mode: 'cks-exam check N' and 'cks-exam solution N' are unlocked$( [[ -n $topic ]] && echo " (drill; add --strict to lock them)" )."
   cmd_q 1
 }
 
@@ -284,8 +367,8 @@ cmd_submit() {
   local pct; pct=$(calc "$earned_all" "$max_all" 100)
   local verdict=FAIL; awk -v p="$pct" -v t="$PASS_PCT" 'BEGIN{exit !(p >= t)}' && verdict=PASS
   {
-    echo "# CKS practice exam report"; echo
-    echo "- Date: $(date '+%Y-%m-%d %H:%M')  |  Seed: \`$SEED\` (re-run with \`cks-exam start --seed $SEED\` for the same questions)"
+    if [[ -n ${TOPIC:-} ]]; then echo "# CKS drill report: ${TOPIC}"; else echo "# CKS practice exam report"; fi; echo
+    echo "- Date: $(date '+%Y-%m-%d %H:%M')  |  Seed: \`$SEED\` (re-run with \`cks-exam $( [[ -n ${TOPIC:-} ]] && echo "drill $TOPIC" || echo start ) --seed $SEED\` for the same questions)"
     echo "- Time allowed: ${MINUTES} min$( ((over)) && echo "  |  **submitted $(fmt $over) over time**")"
     echo "- **Score: $earned_all / $max_all = ${pct}%  ->  $verdict** (pass mark ${PASS_PCT}%)"
     echo; echo "## By domain"; echo
@@ -350,6 +433,8 @@ usage() {
 cks-exam - randomized CKS practice exam (17 questions, 120 min, auto-graded)
 
   start [--seed N] [--minutes M] [--practice] [--force]
+  drill TOPIC [--count 5] [--seed N] [--minutes M] [--strict]   5 questions on one topic (practice mode unless --strict)
+  topics                    list the topics you can drill
   list | q N | time | submit [--yes] | report | reset
   check N / solution N      (practice mode, solutions also unlock after submit)
 EOF
@@ -360,6 +445,11 @@ EOF
 cmd=${1:-help}; shift || true
 case $cmd in
   start) cmd_start "$@" ;;
+  drill) [[ $# -ge 1 ]] || { cmd_topics; exit 0; }
+         t=""; while (($#)) && [[ $1 != --* ]]; do t+="${t:+ }$1"; shift; done      # "drill supply chain security --count 3" works unquoted
+         [[ -n $t ]] || die "usage: cks-exam drill TOPIC [--count N] ... (cks-exam topics lists them)"
+         cmd_start --topic "$t" "$@" ;;
+  topics) cmd_topics ;;
   list|ls|status) cmd_list ;;
   q|question) cmd_q "$@" ;;
   time) cmd_time ;;

@@ -2,6 +2,7 @@
 TITLE="Hidden permissions: strip a ServiceAccount down without hurting the one that shares a role"
 DOMAIN=CH
 TOOLS=(kubectl)
+TOPICS=(rbac)
 POINTS=12
 PARAMS=(TAG NS SA SA2 CR CR2 REQ ALLOW)
 STUDY=("Using RBAC Authorization|https://kubernetes.io/docs/reference/access-authn-authz/rbac/" "Checking API access (kubectl auth can-i)|https://kubernetes.io/docs/reference/access-authn-authz/authorization/#checking-api-access" "RBAC: privilege escalation prevention and bootstrapping|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#privilege-escalation-prevention-and-bootstrapping" "User-facing roles (edit, view)|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#user-facing-roles")

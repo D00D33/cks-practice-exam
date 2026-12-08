@@ -2,6 +2,7 @@
 TITLE="Write Falco rules: a list, a macro and two rules"
 DOMAIN=MLR
 TOOLS=(falco)
+TOPICS=(falco)
 POINTS=10
 PARAMS=(TAG NS SHELLS LIST MAC IMG RULE1 RULE2 PRIO1 PRIO2)
 STUDY=("Falco rules|https://falco.org/docs/concepts/rules/" "Falco: rule elements (rule, macro, list)|https://falco.org/docs/concepts/rules/basic-elements/" "Falco default rules|https://falco.org/docs/reference/rules/default-rules/" "Falco rule fields|https://falco.org/docs/reference/rules/supported-fields/" "Falco rule conditions|https://falco.org/docs/concepts/rules/conditions/")

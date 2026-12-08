@@ -2,6 +2,7 @@
 TITLE="Falco: customise default rules (override, exception, disable) and the alert output"
 DOMAIN=MLR
 TOOLS=(falco)
+TOPICS=(falco)
 POINTS=10
 PARAMS=(TAG TR PRIO IMG EXN DIS LOG JSONOUT OUTTXT REQ)
 STUDY=("Falco: customizing rules (override / append)|https://falco.org/docs/concepts/rules/overriding/" "Falco: exceptions|https://falco.org/docs/concepts/rules/exceptions/" "Falco: rules basics|https://falco.org/docs/concepts/rules/basic-elements/" "Falco: outputs and file_output|https://falco.org/docs/concepts/outputs/channels/" "Falco: configuration (falco.yaml, config.d)|https://falco.org/docs/reference/daemon/config-options/" "Falco default rules|https://falco.org/docs/reference/rules/default-rules/")

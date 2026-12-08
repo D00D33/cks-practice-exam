@@ -2,6 +2,7 @@
 TITLE="Review and fix: a ServiceAccount that gets Forbidden errors (find every broken piece)"
 DOMAIN=CH
 TOOLS=(kubectl)
+TOPICS=(rbac)
 POINTS=10
 PARAMS=(TAG NS NS2 SA SA2 ROLE RB FX FY FZ REQ)
 STUDY=("Using RBAC Authorization|https://kubernetes.io/docs/reference/access-authn-authz/rbac/" "Role and ClusterRole|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#role-and-clusterrole" "RoleBinding and ClusterRoleBinding (roleRef is immutable)|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#rolebinding-and-clusterrolebinding" "Checking API access (kubectl auth can-i)|https://kubernetes.io/docs/reference/access-authn-authz/authorization/#checking-api-access")

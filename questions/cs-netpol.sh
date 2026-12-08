@@ -2,6 +2,7 @@
 TITLE="Lock down a three-tier namespace with NetworkPolicies"
 DOMAIN=CS
 TOOLS=(kubectl)
+TOPICS=(netpol)
 POINTS=10
 PARAMS=(TAG NS T1 T2 T3 P2 P3 REQ LEFT ZONE)
 STUDY=("NetworkPolicy|https://kubernetes.io/docs/concepts/services-networking/network-policies/" "Network policy recipes (deny all, DNS egress)|https://kubernetes.io/docs/concepts/services-networking/network-policies/#default-policies" "Declare Network Policy|https://kubernetes.io/docs/tasks/administer-cluster/declare-network-policy/" "Selecting namespaces and pods (AND vs OR in from/to)|https://kubernetes.io/docs/concepts/services-networking/network-policies/#behavior-of-to-and-from-selectors")

@@ -2,6 +2,7 @@
 TITLE="ServiceAccount tokens: remove them where unneeded, grant them where needed"
 DOMAIN=CH
 TOOLS=(kubectl)
+TOPICS=(serviceaccount)
 POINTS=10
 PARAMS=(TAG NS SA1 SA2 DEP1 DEP2 ROLE REQ RES2 POD BND)
 STUDY=("ServiceAccounts|https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/" "Opt out of API credential automounting|https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#opt-out-of-api-credential-automounting" "RoleBinding and ClusterRoleBinding|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#rolebinding-and-clusterrolebinding" "Pod lifecycle (spec is immutable)|https://kubernetes.io/docs/concepts/workloads/pods/")

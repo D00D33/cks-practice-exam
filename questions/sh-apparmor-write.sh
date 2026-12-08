@@ -2,6 +2,7 @@
 TITLE="Write AppArmor profiles from a specification (enforce and complain)"
 DOMAIN=SH
 TOOLS=(apparmor_parser aa-status)
+TOPICS=(apparmor)
 POINTS=10
 PARAMS=(TAG NS POD POD2 PROF PROF2 WDIR RFILE REQ FLV)
 STUDY=("AppArmor in Kubernetes|https://kubernetes.io/docs/tutorials/security/apparmor/" "Restrict a Container's Access to Resources with AppArmor|https://kubernetes.io/docs/tutorials/security/apparmor/#securing-a-pod" "AppArmor profile language (upstream wiki)|https://gitlab.com/apparmor/apparmor/-/wikis/AppArmor_Core_Policy_Reference" "apparmor_parser|https://manpages.ubuntu.com/manpages/jammy/man8/apparmor_parser.8.html")

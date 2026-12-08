@@ -2,6 +2,7 @@
 TITLE="Publish two services over HTTPS and report on the certificate"
 DOMAIN=CS
 TOOLS=(kubectl openssl)
+TOPICS=(ingress tls)
 POINTS=9
 PARAMS=(TAG NS HOST HOST2 SECRET ING SVC1 SVC2 P1 P2 PATH2 DAYS FLAV REQ ANNV)
 STUDY=("Ingress TLS and path routing|https://kubernetes.io/docs/concepts/services-networking/ingress/" "TLS Secrets|https://kubernetes.io/docs/concepts/configuration/secret/#tls-secrets" "openssl x509 (certificate inspection)|https://docs.openssl.org/master/man1/openssl-x509/" "Ingress-NGINX annotations (ssl-redirect)|https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/")

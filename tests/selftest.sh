@@ -38,6 +38,7 @@ qtest() {
       q_params; sigB=$(for p in "${PARAMS[@]}"; do echo "${!p}"; done)
       [[ $sigA == "$sigB" ]] || { echo "$1: params not deterministic per seed"; exit 1; }
     done
+    ((${#TOPICS[@]} > 0)) || { echo "$1: TOPICS metadata missing"; exit 1; }
     ((${#TOOLS[@]} > 0)) || { echo "$1: TOOLS metadata missing"; exit 1; }
     # the task text itself must vary in structure (what is asked), not only in names: mask every parameter value and count distinct texts
     declare -A tv=(); alltk=""; for seed in $(seq 1 30); do
@@ -192,6 +193,28 @@ DESC="solutions unlocked after submit"; t bash -c "'$EX' solution 1 | grep -q 'S
 DESC="reset removes state"; t test ! -d "$CKS_HOME/state"
 DESC="same seed reproduces the same exam"; "$EX" start --seed 5 >/dev/null 2>&1; l1=$("$EX" list | tail -n +2 | sed 's/^ *[0-9]*\. //'); "$EX" reset >/dev/null 2>&1
 "$EX" start --seed 5 >/dev/null 2>&1; l2=$("$EX" list | tail -n +2 | sed 's/^ *[0-9]*\. //'); "$EX" reset >/dev/null 2>&1; t test "$l1" == "$l2"
+
+echo "== drill mode (5 questions on one topic)"
+DESC="topics lists rbac"; t bash -c "'$EX' topics | grep -q '^ *rbac '"
+out=$("$EX" drill rbac --seed 3 2>&1); rc=$?
+DESC="drill rbac starts (rc=$rc)"; t test $rc -eq 0
+DESC="drill rbac draws 5 questions"; t test "$("$EX" list | grep -cE '^ *[0-9]+\.')" -eq 5
+DESC="the drill questions are the rbac ones plus same-domain fillers"; t bash -c "[[ \$(grep -c '^ch-' '$CKS_HOME/state/questions') -eq 5 && \$(grep -c 'rbac' '$CKS_HOME/state/questions') -ge 4 ]]"
+DESC="drill is practice mode: solution unlocked"; t bash -c "'$EX' solution 1 | grep -q 'Solution 1'"
+DESC="drill time limit is 8 min per question"; t grep -q 'started: 5 questions, 40 minutes' <<< "$out"
+"$EX" reset >/dev/null 2>&1
+DESC="drill with an unknown topic fails"; t bash -c "! '$EX' drill nosuchtopic >/dev/null 2>&1"
+"$EX" reset >/dev/null 2>&1
+DESC="drill --strict locks the solutions"; "$EX" drill sh --count 3 --strict --seed 2 >/dev/null 2>&1; t bash -c "! '$EX' solution 1 >/dev/null 2>&1 && [[ \$(grep -c '^sh-' '$CKS_HOME/state/questions') -eq 3 ]]"
+"$EX" reset >/dev/null 2>&1
+DESC="drill --seed reproduces the same questions"; "$EX" drill netpol --seed 9 >/dev/null 2>&1; d1=$(cat "$CKS_HOME/state/questions"); "$EX" reset >/dev/null 2>&1; "$EX" drill netpol --seed 9 >/dev/null 2>&1; d2=$(cat "$CKS_HOME/state/questions"); "$EX" reset >/dev/null 2>&1; t test -n "$d1" -a "$d1" == "$d2"
+DESC="general topic by exam-domain name: drill \"System Hardening\""; "$EX" drill "System Hardening" --count 3 --seed 2 >/dev/null 2>&1; t bash -c "[[ \$(grep -c '^sh-' '$CKS_HOME/state/questions') -eq 3 ]]"
+"$EX" reset >/dev/null 2>&1
+DESC="unquoted multi-word topic: drill supply chain security"; "$EX" drill supply chain security --count 2 --seed 2 >/dev/null 2>&1; t bash -c "[[ \$(grep -c '^sc-' '$CKS_HOME/state/questions') -eq 2 ]]"
+"$EX" reset >/dev/null 2>&1
+DESC="two general topics at once"; "$EX" drill "Cluster Hardening,Cluster Setup" --count 6 --seed 4 >/dev/null 2>&1; t bash -c "[[ \$(grep -cE '^(ch|cs)-' '$CKS_HOME/state/questions') -eq 6 ]]"
+"$EX" reset >/dev/null 2>&1
+DESC="topics lists the general topics with their domain code"; t bash -c "'$EX' topics | grep -q 'Supply Chain Security  *sc'"
 
 echo
 if ((fails)); then echo "$fails FAILED"; exit 1; fi

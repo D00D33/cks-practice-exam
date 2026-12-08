@@ -2,6 +2,7 @@
 TITLE="Review and fix: an Ingress whose TLS does not work (certificate, secret, host)"
 DOMAIN=CS
 TOOLS=(kubectl openssl)
+TOPICS=(ingress tls)
 POINTS=10
 PARAMS=(TAG NS HOST HOST2 SECRET SVC SVC2 ING REQ FLT)
 STUDY=("Ingress: TLS|https://kubernetes.io/docs/concepts/services-networking/ingress/#tls" "Secret type kubernetes.io/tls|https://kubernetes.io/docs/concepts/configuration/secret/#tls-secrets" "kubectl create secret tls|https://kubernetes.io/docs/reference/kubectl/generated/kubectl_create/kubectl_create_secret_tls/" "Certificate signing (openssl)|https://kubernetes.io/docs/tasks/administer-cluster/certificates/#openssl" "ingress-nginx TLS/HTTPS (ssl-redirect)|https://kubernetes.github.io/ingress-nginx/user-guide/tls/")

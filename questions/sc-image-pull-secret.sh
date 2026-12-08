@@ -2,6 +2,7 @@
 TITLE="Private registry: pull secrets, digest pinning and a leftover credential"
 DOMAIN=SC
 TOOLS=(kubectl jq)
+TOPICS=(registry secrets)
 POINTS=9
 PARAMS=(TAG NS NS2 SA SEC REG USER_ PASS DEP VT OLDUSER ATT REQ)
 STUDY=("Pull an image from a private registry|https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/" "ImagePullSecrets on a ServiceAccount|https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#add-imagepullsecrets-to-a-service-account" "Images by digest|https://kubernetes.io/docs/concepts/containers/images/#image-names" "jq manual|https://jqlang.github.io/jq/manual/")

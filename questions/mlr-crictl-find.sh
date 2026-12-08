@@ -2,6 +2,7 @@
 TITLE="Find a container on the node with crictl: ID, host PID, sandbox and more"
 DOMAIN=MLR
 TOOLS=(crictl jq)
+TOPICS=(crictl runtime)
 POINTS=9
 PARAMS=(TAG NS NS2 POD CN SC TC TSLP DECOY REQ)
 STUDY=("Debugging Kubernetes nodes with crictl|https://kubernetes.io/docs/tasks/debug/debug-cluster/crictl/" "crictl: container runtime CLI|https://github.com/kubernetes-sigs/cri-tools/blob/master/docs/crictl.md" "Container Runtime Interface (CRI)|https://kubernetes.io/docs/concepts/architecture/cri/" "jq manual|https://jqlang.github.io/jq/manual/")

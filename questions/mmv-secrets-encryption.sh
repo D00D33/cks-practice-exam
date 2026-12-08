@@ -2,6 +2,7 @@
 TITLE="Encrypt Secrets at rest in etcd and prove it"
 DOMAIN=MMV
 TOOLS=(etcdctl hexdump openssl)
+TOPICS=(secrets etcd encryption)
 POINTS=13
 PARAMS=(TAG NS NS2 SECRET SECRET2 KEYNAME PW PROV RES CM REQ)
 STUDY=("Encrypting Secret data at rest|https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/" "Verifying that data is encrypted|https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/#verifying-that-data-is-encrypted" "etcdctl: interacting with etcd (v3)|https://etcd.io/docs/v3.5/dev-guide/interacting_v3/" "Encryption providers (aescbc, secretbox, identity)|https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/#providers")

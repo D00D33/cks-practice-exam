@@ -2,6 +2,7 @@
 TITLE="Repair, load and enforce an AppArmor profile"
 DOMAIN=SH
 TOOLS=(apparmor_parser aa-status)
+TOPICS=(apparmor)
 POINTS=8
 PARAMS=(TAG NS POD PROF DIR RFILE ERR REQ WL)
 STUDY=("AppArmor in Kubernetes|https://kubernetes.io/docs/tutorials/security/apparmor/" "AppArmor profile language (upstream wiki)|https://gitlab.com/apparmor/apparmor/-/wikis/AppArmor_Core_Policy_Reference" "apparmor_parser / aa-status|https://manpages.ubuntu.com/manpages/jammy/man8/apparmor_parser.8.html" "Pod and Deployment security context|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/")

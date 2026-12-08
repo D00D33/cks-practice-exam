@@ -2,6 +2,7 @@
 TITLE="A Deployment that never gets a pod: restricted namespace, quota and a read-only root filesystem"
 DOMAIN=MMV
 TOOLS=(kubectl)
+TOPICS=(pod-security securitycontext)
 POINTS=12
 PARAMS=(TAG NS DEP DEP2 TOKEN HP PRIV REQ)
 STUDY=("Pod Security Admission|https://kubernetes.io/docs/concepts/security/pod-security-admission/" "Pod Security Standards (restricted profile)|https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted" "Configure a Security Context|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/" "Resource Quotas|https://kubernetes.io/docs/concepts/policy/resource-quotas/" "Init Containers|https://kubernetes.io/docs/concepts/workloads/pods/init-containers/" "emptyDir volumes|https://kubernetes.io/docs/concepts/storage/volumes/#emptydir")

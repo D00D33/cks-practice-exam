@@ -2,6 +2,7 @@
 TITLE="Seccomp: pick the right profile files, fix a broken reference, write your own"
 DOMAIN=SH
 TOOLS=(kubectl)
+TOPICS=(seccomp)
 POINTS=11
 PARAMS=(TAG NS POD DEP POD3 FA FB FC PNEW SYS CMD WRONG REQ ROLEP ROLED)
 STUDY=("Restrict a Container's Syscalls with seccomp|https://kubernetes.io/docs/tutorials/security/seccomp/" "Configure a Security Context (seccomp)|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-seccomp-profile-for-a-container" "Pod securityContext.seccompProfile API|https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#security-context" "Seccomp profile format (OCI/runc)|https://github.com/opencontainers/runtime-spec/blob/main/config-linux.md#seccomp" "Seccomp: node configuration (kubelet seccomp root)|https://kubernetes.io/docs/reference/node/seccomp/")

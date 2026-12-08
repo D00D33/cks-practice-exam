@@ -2,6 +2,7 @@
 TITLE="Replace three over-privileged bindings with least-privilege RBAC"
 DOMAIN=CH
 TOOLS=(kubectl)
+TOPICS=(rbac)
 POINTS=12
 PARAMS=(TAG NS S1 S2 S3 RB1 RB2 CRB RES1 SECNAME S1R S2R S3R)
 STUDY=("RBAC authorization|https://kubernetes.io/docs/reference/access-authn-authz/rbac/" "resourceNames in Roles|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources" "kubectl auth can-i|https://kubernetes.io/docs/reference/access-authn-authz/authorization/#checking-api-access" "Subresources (pods/log, deployments/scale)|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-subresources")

@@ -2,6 +2,7 @@
 TITLE="Review and fix: a Falco rules file that does not load"
 DOMAIN=MLR
 TOOLS=(falco)
+TOPICS=(falco)
 POINTS=10
 PARAMS=(TAG NS LIST MAC FLT SHELLS EXT SP RP)
 STUDY=("Falco: rules basics (rule, macro, list)|https://falco.org/docs/concepts/rules/basic-elements/" "Falco: conditions and syntax|https://falco.org/docs/concepts/rules/conditions/" "Falco: supported fields|https://falco.org/docs/reference/rules/supported-fields/" "Falco: rules validation (falco -V)|https://falco.org/docs/concepts/rules/style-guide/" "Falco default rules (macros you can use)|https://falco.org/docs/reference/rules/default-rules/")

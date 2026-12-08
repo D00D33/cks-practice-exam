@@ -2,6 +2,7 @@
 TITLE="Mount a Secret as a locked-down file instead of an env var"
 DOMAIN=MMV
 TOOLS=(kubectl)
+TOPICS=(secrets)
 POINTS=8
 PARAMS=(TAG NS DEP DEP2 SECRET KEY FILE MOUNT ENVSTYLE REQ)
 STUDY=("Distribute credentials securely using Secrets|https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/" "Secrets: projection and file modes|https://kubernetes.io/docs/concepts/configuration/secret/" "Immutable Secrets|https://kubernetes.io/docs/concepts/configuration/secret/#secret-immutable" "Configure ServiceAccounts (automountServiceAccountToken)|https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/")

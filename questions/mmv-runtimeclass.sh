@@ -2,6 +2,7 @@
 TITLE="Sandbox workloads with RuntimeClasses (gVisor and a second runtime)"
 DOMAIN=MMV
 TOOLS=(kubectl)
+TOPICS=(runtimeclass sandbox)
 POINTS=8
 PARAMS=(TAG NS RC1 RC2 H2 DEP POD O1 O2 O3 DECOY CPU MEM SKEY SVAL LISTMODE REQ)
 STUDY=("RuntimeClass|https://kubernetes.io/docs/concepts/containers/runtime-class/" "Pod overhead|https://kubernetes.io/docs/concepts/scheduling-eviction/pod-overhead/" "gVisor|https://gvisor.dev/docs/user_guide/quick_start/kubernetes/" "Assign Pods to Nodes (nodeSelector)|https://kubernetes.io/docs/tasks/configure-pod-container/assign-pods-nodes/")

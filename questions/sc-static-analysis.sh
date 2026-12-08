@@ -2,6 +2,7 @@
 TITLE="Static analysis: scan and fix a Dockerfile, .dockerignore and Deployment manifest"
 DOMAIN=SC
 TOOLS=(trivy)
+TOPICS=(static-analysis dockerfile)
 POINTS=9
 PARAMS=(TAG BASE VAR VER DIS REQ)
 STUDY=("Dockerfile best practices|https://docs.docker.com/develop/develop-images/instructions/" "Pod Security Standards|https://kubernetes.io/docs/concepts/security/pod-security-standards/" "Resource limits|https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/" "Trivy: misconfiguration scanning (trivy config)|https://trivy.dev/latest/docs/scanner/misconfiguration/" "Configure a Security Context|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/")

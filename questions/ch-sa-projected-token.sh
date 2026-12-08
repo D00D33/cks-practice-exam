@@ -2,6 +2,7 @@
 TITLE="ServiceAccount tokens: a projected token for one Deployment, the default token for its neighbour"
 DOMAIN=CH
 TOOLS=(kubectl jq)
+TOPICS=(serviceaccount)
 POINTS=10
 PARAMS=(TAG NS SA SA3 DEP DEP2 AUD AUD2 EXP MP MP2 REQ)
 STUDY=("Configure Service Accounts for Pods|https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/" "Service Account Token Volume Projection|https://kubernetes.io/docs/concepts/storage/projected-volumes/#serviceaccounttoken" "Managing Service Accounts|https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/" "Projected volumes|https://kubernetes.io/docs/concepts/storage/projected-volumes/" "jq manual|https://jqlang.github.io/jq/manual/")

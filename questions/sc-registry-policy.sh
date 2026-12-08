@@ -2,6 +2,7 @@
 TITLE="Enforce a registry allowlist with ValidatingAdmissionPolicy"
 DOMAIN=SC
 TOOLS=(kubectl)
+TOPICS=(admission registry)
 POINTS=9
 PARAMS=(TAG NS NS2 REG POL REQ SA)
 STUDY=("ValidatingAdmissionPolicy|https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/" "CEL in Kubernetes|https://kubernetes.io/docs/reference/using-api/cel/" "Admission control in Kubernetes|https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/" "Pod Security Standards (privileged containers)|https://kubernetes.io/docs/concepts/security/pod-security-standards/")

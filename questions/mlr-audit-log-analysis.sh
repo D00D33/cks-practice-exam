@@ -2,6 +2,7 @@
 TITLE="Investigate a Kubernetes audit log"
 DOMAIN=MLR
 TOOLS=(jq)
+TOPICS=(audit forensics)
 POINTS=10
 PARAMS=(TAG NS SECRET WHO IP EVE EVECOUNT TS TOP NSLIST N404 IPSN REQ)
 STUDY=("Auditing|https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/" "Audit event structure (audit.k8s.io/v1)|https://kubernetes.io/docs/reference/config-api/apiserver-audit.v1/#audit-k8s-io-v1-Event" "jq manual|https://jqlang.github.io/jq/manual/")

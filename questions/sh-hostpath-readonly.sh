@@ -2,6 +2,7 @@
 TITLE="Shrink a hostPath mount: one directory, read-only, no host namespaces"
 DOMAIN=SH
 TOOLS=(kubectl)
+TOPICS=(hostpath securitycontext)
 POINTS=10
 PARAMS=(TAG NS DEP DEP2 APP FILE LINE REQ KIND HNS)
 STUDY=("Volumes: hostPath|https://kubernetes.io/docs/concepts/storage/volumes/#hostpath" "Pod Security Standards (baseline: host namespaces, hostPath)|https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline" "Configure a Security Context|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/" "Pod spec: hostPID / hostNetwork|https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#hosts-namespaces")

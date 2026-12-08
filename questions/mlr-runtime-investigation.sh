@@ -2,6 +2,7 @@
 TITLE="Runtime investigation: suspicious workloads found at runtime, different actions"
 DOMAIN=MLR
 TOOLS=(kubectl jq)
+TOPICS=(runtime workloads)
 POINTS=9
 PARAMS=(TAG NS PORT FN LISTEN HP1 HP2 PRIV HN RUN OK1 OK2 KINDS)
 STUDY=("Debugging running pods|https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/" "Volumes: hostPath|https://kubernetes.io/docs/concepts/storage/volumes/#hostpath" "Pod Security Standards|https://kubernetes.io/docs/concepts/security/pod-security-standards/" "Host namespaces (hostNetwork)|https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline")

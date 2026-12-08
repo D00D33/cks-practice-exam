@@ -2,6 +2,7 @@
 TITLE="Harden a two-container Deployment without breaking it"
 DOMAIN=MMV
 TOOLS=(kubectl)
+TOPICS=(securitycontext)
 POINTS=9
 PARAMS=(TAG NS DEP OTHER UID_ WEBPORT REQ)
 STUDY=("Configure a Security Context|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/" "Linux capabilities|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-capabilities-for-a-container" "emptyDir volumes|https://kubernetes.io/docs/concepts/storage/volumes/#emptydir" "Seccomp for Pods and containers|https://kubernetes.io/docs/tutorials/security/seccomp/" "ServiceAccount token automount|https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/")

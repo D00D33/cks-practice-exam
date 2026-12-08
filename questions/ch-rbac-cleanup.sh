@@ -2,6 +2,7 @@
 TITLE="Audit ClusterRoleBindings: remove, trim and keep the right ones"
 DOMAIN=CH
 TOOLS=(kubectl jq)
+TOPICS=(rbac)
 POINTS=10
 PARAMS=(TAG NS ROLE_T BAD1 BAD2 BAD3 OK1 CRBA CRBA2 CRBB CRBC CRBD CRBE CRBF REQ)
 STUDY=("ClusterRoleBinding|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#rolebinding-and-clusterrolebinding" "Service account groups|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#service-account-permissions" "Default roles and role bindings (cluster-admin, edit, view)|https://kubernetes.io/docs/reference/access-authn-authz/rbac/#default-roles-and-role-bindings" "kubectl: edit and patch a binding|https://kubernetes.io/docs/reference/kubectl/generated/kubectl_patch/")

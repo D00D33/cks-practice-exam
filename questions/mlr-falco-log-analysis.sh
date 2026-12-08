@@ -2,6 +2,7 @@
 TITLE="Falco alert log forensics (six questions)"
 DOMAIN=MLR
 TOOLS=(jq)
+TOPICS=(falco forensics)
 POINTS=10
 PARAMS=(TAG NS PODA PODB PODC WPOD WFILE SIMG EARLY NSPOOL SHN CRITN NW REQ)
 STUDY=("Falco: outputs and alert format|https://falco.org/docs/concepts/outputs/" "Falco: default rules and their priorities|https://falco.org/docs/reference/rules/default-rules/" "Falco: supported fields|https://falco.org/docs/reference/rules/supported-fields/" "jq manual|https://jqlang.github.io/jq/manual/")

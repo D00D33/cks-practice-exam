@@ -2,6 +2,7 @@
 TITLE="Remove dangerous workloads for good: pods and the controllers that recreate them"
 DOMAIN=MLR
 TOOLS=(kubectl jq)
+TOPICS=(runtime workloads)
 POINTS=11
 PARAMS=(TAG NS BARE DEP CJ STS DS JOB SAFE1 SAFE2 KINDS)
 STUDY=("Pods: lifecycle and ownership|https://kubernetes.io/docs/concepts/workloads/pods/" "Deployments: scaling|https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#scaling-a-deployment" "CronJob: suspend|https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/" "StatefulSets|https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/" "DaemonSet: running Pods on select Nodes|https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/#running-pods-on-select-nodes" "Jobs|https://kubernetes.io/docs/concepts/workloads/controllers/job/" "Garbage collection and owner references|https://kubernetes.io/docs/concepts/architecture/garbage-collection/" "Pod Security Standards|https://kubernetes.io/docs/concepts/security/pod-security-standards/")

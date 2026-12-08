@@ -23,6 +23,23 @@ A randomized, timed, auto-graded **CKS (Certified Kubernetes Security Specialist
 - **Dynamic grading where static answers would go stale.** The trivy question re-scans at submit time. The audit-policy question creates probe objects and reads your log.
 - `--seed N` replays an exact exam, so you can retry the questions you failed.
 
+## Drill one topic
+
+```bash
+sudo cks-exam topics                         # what you can drill, with question counts
+sudo cks-exam drill rbac                     # 5 questions about RBAC, 40 minutes, practice mode
+sudo cks-exam drill falco --count 3          # fewer (or more) questions
+sudo cks-exam drill netpol,ingress --seed 7  # several topics at once; --seed replays the same drill
+sudo cks-exam drill "Supply Chain Security"  # a whole exam domain by its name (quotes optional) ...
+sudo cks-exam drill system hardening         # ... or unquoted, any case
+sudo cks-exam drill sh --strict              # ... or by code (cs ch sh mmv sc mlr); --strict locks check/solution
+sudo cks-exam drill "Cluster Setup,Cluster Hardening" --count 8
+```
+
+General topics are the six exam domains (Cluster Setup, Cluster Hardening, System Hardening, Minimize Microservice Vulnerabilities, Supply Chain Security, Monitoring/Logging/Runtime Security); specific topics are narrower (`rbac`, `falco`, `seccomp`, `trivy`, ...).
+
+A drill draws 5 randomised questions on the topic (8 minutes each by default, `--minutes` to change), keeps `check N` and `solution N` unlocked so you can learn from each question (add `--strict` for exam conditions), and `submit` gives the same report with solutions and study links. If a topic has fewer than 5 questions, the rest come from the same domain and you are told.
+
 ## Requirements
 
 - A kubeadm cluster you can break. A **single control-plane node** (VM) is best, as the tasks edit static pod manifests, the kubelet config and systemd units on the node. Kubernetes **1.30+** is recommended (one question uses ValidatingAdmissionPolicy, another the `appArmorProfile` field).

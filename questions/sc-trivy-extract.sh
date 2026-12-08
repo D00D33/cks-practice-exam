@@ -2,6 +2,7 @@
 TITLE="Scan an image with trivy and extract specific findings into files"
 DOMAIN=SC
 TOOLS=(trivy jq)
+TOPICS=(trivy)
 POINTS=9
 PARAMS=(TAG IMG QS)
 STUDY=("Trivy: container image scanning|https://trivy.dev/latest/docs/target/container_image/" "Trivy: reporting formats (JSON)|https://trivy.dev/latest/docs/configuration/reporting/" "Trivy: filtering|https://trivy.dev/latest/docs/configuration/filtering/" "jq manual|https://jqlang.github.io/jq/manual/")
