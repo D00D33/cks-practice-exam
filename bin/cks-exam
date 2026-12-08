@@ -117,33 +117,27 @@ list_available() {
 
 # select_topic SEED COUNT TOPIC[,TOPIC...] -> SELECTED (COUNT questions about the topic(s); a domain code such as sc also works).
 # If fewer questions match, the rest come from the same domain(s) (RELATED_USED says how many).
+# select_topic SEED COUNT TOPIC[,TOPIC...] -> SELECTED: up to COUNT questions about the topic(s) (an exam-domain name/code such as sc works too).
+# Only on-topic questions are used; if fewer than COUNT exist (on this node) the drill is simply shorter.
 select_topic() {
-  RANDOM=$1; local count=$2 want id dom tps t m ex; want=$(topic_normalize "$3")
-  local exact=() related=() order=(); declare -A seen_dom=() used_excl=(); RELATED_USED=0
+  RANDOM=$1; local count=$2 want id dom tps t m ex
+  want=$(topic_normalize "$3")
+  local exact=(); declare -A used_excl=(); RELATED_USED=0
   list_available
   for id in "${AVAIL[@]}"; do
     dom=$(qinfo "$id" domain); tps=" $(qinfo "$id" topics) ${dom,,} "; m=0
     for t in ${want//,/ }; do [[ $tps == *" $t "* ]] && m=1; done
-    if ((m)); then exact+=("$id"); seen_dom[$dom]=1; fi
+    ((m)) && exact+=("$id")
   done
   ((${#exact[@]})) || return 1
-  for id in "${AVAIL[@]}"; do
-    [[ " ${exact[*]} " == *" $id "* ]] && continue
-    dom=$(qinfo "$id" domain); [[ -n ${seen_dom[$dom]:-} ]] && related+=("$id")
-  done
-  shuffle exact; shuffle related
+  shuffle exact
   SELECTED=()
   for id in "${exact[@]}"; do
     ((${#SELECTED[@]} >= count)) && break
     ex=$(qinfo "$id" excl); if [[ -n $ex && -n ${used_excl[$ex]:-} ]]; then continue; fi
     SELECTED+=("$id"); [[ -n $ex ]] && used_excl[$ex]=1
   done
-  for id in "${related[@]}"; do
-    ((${#SELECTED[@]} >= count)) && break
-    ex=$(qinfo "$id" excl); if [[ -n $ex && -n ${used_excl[$ex]:-} ]]; then continue; fi
-    SELECTED+=("$id"); RELATED_USED=$((RELATED_USED + 1)); [[ -n $ex ]] && used_excl[$ex]=1
-  done
-  shuffle SELECTED
+  return 0
 }
 
 
@@ -236,8 +230,8 @@ cmd_start() {
     select_topic "$seed" "$count" "$topic" || die "no question matches topic '$topic' on this node. Try: cks-exam topics"
     ((minutes_set)) || minutes=$((count * 8))
     ((strict)) || practice=1
-    ((RELATED_USED)) && warn "only $((${#SELECTED[@]} - RELATED_USED)) question(s) match '$topic'; $RELATED_USED more come from the same domain"
-    ((${#SELECTED[@]} == count)) || warn "only ${#SELECTED[@]} questions available (wanted $count)"
+    ((${#SELECTED[@]} == count)) || warn "only ${#SELECTED[@]} question(s) on '$topic' are available on this node (wanted $count) - the drill is that long"
+    ((minutes_set)) || minutes=$((${#SELECTED[@]} * 8))
   else
     select_questions "$seed"
     ((${#SELECTED[@]} == EXAM_SIZE)) || warn "only ${#SELECTED[@]} questions available (wanted $EXAM_SIZE) - run ./install.sh to add tools"

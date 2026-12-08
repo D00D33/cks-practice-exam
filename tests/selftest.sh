@@ -210,10 +210,15 @@ DESC="same seed reproduces the same exam"; "$EX" start --seed 5 >/dev/null 2>&1;
 echo "== drill mode (5 questions on one topic)"
 DESC="doctor explains unavailable questions"; t bash -c "'$EX' doctor | grep -q 'unavailable:'"
 DESC="topics lists rbac"; t bash -c "'$EX' topics | grep -q '^ *rbac '"
-out=$("$EX" drill rbac --seed 3 2>&1); rc=$?
-DESC="drill rbac starts (rc=$rc)"; t test $rc -eq 0
-DESC="drill rbac draws 5 questions"; t test "$("$EX" list | grep -cE '^ *[0-9]+\.')" -eq 5
-DESC="the drill questions are the rbac ones plus same-domain fillers"; t bash -c "[[ \$(grep -c '^ch-' '$CKS_HOME/state/questions') -eq 5 && \$(grep -c 'rbac' '$CKS_HOME/state/questions') -ge 4 ]]"
+out=$("$EX" drill ch --seed 3 2>&1); rc=$?
+DESC="drill ch starts (rc=$rc)"; t test $rc -eq 0
+DESC="drill ch draws 5 questions"; t test "$("$EX" list | grep -cE '^ *[0-9]+\.')" -eq 5
+DESC="all drill questions are from the topic's domain"; t bash -c "[[ \$(grep -c '^ch-' '$CKS_HOME/state/questions') -eq 5 ]]"
+"$EX" reset >/dev/null 2>&1; "$EX" drill rbac --seed 3 >/dev/null 2>&1
+DESC="drill rbac: ONLY rbac questions, however many exist (fewer than 5 is fine)"; t bash -c "n=\$(wc -l < '$CKS_HOME/state/questions'); [[ \$n -ge 3 && \$n -le 5 && \$(grep -c rbac '$CKS_HOME/state/questions') -eq \$n ]]"
+"$EX" reset >/dev/null 2>&1; CKS_ASSUME_AVAILABLE=1 "$EX" drill apparmor --seed 5 >/dev/null 2>&1
+DESC="drill apparmor: only apparmor questions (no seccomp or other fillers)"; t bash -c "n=\$(wc -l < '$CKS_HOME/state/questions'); [[ \$n -eq 3 && \$(grep -c apparmor '$CKS_HOME/state/questions') -eq \$n ]]"
+"$EX" reset >/dev/null 2>&1; "$EX" drill ch --seed 3 >/dev/null 2>&1
 DESC="drill is practice mode: solution unlocked"; t bash -c "'$EX' solution 1 | grep -q 'Solution 1'"
 DESC="drill time limit is 8 min per question"; t grep -q 'started: 5 questions, 40 minutes' <<< "$out"
 "$EX" reset >/dev/null 2>&1
