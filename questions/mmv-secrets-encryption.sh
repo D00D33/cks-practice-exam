@@ -148,7 +148,13 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 # This run: provider $PROV, resources: $RES, extra evidence: $REQ
+@@ _en_before
+# step 1 (do it FIRST, while the data is still plaintext) - the value is visible in the ASCII column:
+#   ETCDCTL_API=3 etcdctl --cacert=... --cert=... --key=... get /registry/secrets/$NS/$SECRET | hexdump -C      -> $PW
+#   echo $PW > $W/before.txt
+@@ _en_file _en_key
 mkdir -p /etc/kubernetes/enc
 KEY=\$(openssl rand -base64 32)          # 32 random bytes
 cat > $ENC <<YAML
@@ -162,21 +168,23 @@ resources:
       - {name: $KEYNAME, secret: \$KEY}
   - identity: {}                      # AFTER the real provider, otherwise nothing is encrypted
 YAML
+@@ _en_flag _en_mount api_ready
 # $APISERVER:
 #   command: - --encryption-provider-config=$ENC
 #   volumeMounts: - {name: enc, mountPath: /etc/kubernetes/enc, readOnly: true}
 #   volumes:      - {name: enc, hostPath: {path: /etc/kubernetes/enc, type: DirectoryOrCreate}}
+@@ _en_etcd _en_cm_ok
 # when the API server is back (existing objects are only re-written, hence encrypted, by an update):
 kubectl get secrets -A -o json | kubectl replace -f -
 kubectl get configmaps -A -o json | kubectl replace -f -      # only when configmaps are in the config
 ETCDCTL_API=3 etcdctl --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt \\
   --key=/etc/kubernetes/pki/etcd/server.key get /registry/secrets/$NS/$SECRET | hexdump -C | head
+@@ _en_txt
 echo k8s:enc:$PROV:v1:$KEYNAME > $W/prefix.txt                # if asked
+@@ _en_plain
 # plain.txt (if asked): should be 0 after re-encryption; count with
 #   for k in \$(etcdctl ... get /registry/secrets/ --prefix --keys-only); do etcdctl ... get \$k --print-value-only | head -c 12 | grep -aq k8s:enc: || echo \$k; done | wc -l
-# step 1 (do it FIRST, while the data is still plaintext) - the value is visible in the ASCII column:
-#   ETCDCTL_API=3 etcdctl --cacert=... --cert=... --key=... get /registry/secrets/$NS/$SECRET | hexdump -C      -> $PW
-#   echo $PW > $W/before.txt
+@@ _en_after
 # step 5: the same command again now shows  k8s:enc:$PROV:v1:$KEYNAME  followed by unreadable bytes:
 #   ETCDCTL_API=3 etcdctl ... get /registry/secrets/$NS/$SECRET | hexdump -C > $W/after.hex
 EOF

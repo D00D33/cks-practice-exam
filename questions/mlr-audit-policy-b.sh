@@ -75,7 +75,9 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 mkdir -p $(dirname "$POLICY") $LOGDIR
+@@ _url _get _cm _mf _rbac _def _stage
 cat > $POLICY <<YAML
 apiVersion: audit.k8s.io/v1
 kind: Policy
@@ -94,15 +96,21 @@ rules:
   resources: [{group: "rbac.authorization.k8s.io", resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]}]
 - level: Metadata
 YAML
+@@ _flag
 # $APISERVER
 #   command: - --audit-policy-file=$POLICY
 #            - --audit-log-path=$LOGFILE
-#            - --audit-log-maxsize=$MAXSIZE
+@@ _ret
+# $APISERVER
+#   command: - --audit-log-maxsize=$MAXSIZE
 #            - --audit-log-maxage=$MAXAGE
+@@ _mount _healthy
+# $APISERVER
 #   volumeMounts: - {name: audit-policy, mountPath: $POLICY, readOnly: true}
 #                 - {name: audit-log, mountPath: $LOGDIR}
 #   volumes:      - {name: audit-policy, hostPath: {path: $POLICY, type: File}}
 #                 - {name: audit-log, hostPath: {path: $LOGDIR, type: DirectoryOrCreate}}
+@@ _healthy
 # check the result:  tail -n 20 $LOGFILE | jq -c '[.level, .verb, .objectRef.resource]'
 EOF
 }

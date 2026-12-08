@@ -73,15 +73,21 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 cd $W/v1.$KV
 ${ALGO}sum $N1 $N2 $N3 $N4        # compare with: cat ../v1.$KV.$ALGO
 # manifest: ${ALGO}sum -c ../v1.$KV.$ALGO   (the genuine file is the only one reported OK)
 # bare hash: for f in *; do echo "\$(cat ../v1.$KV.$ALGO)  \$f" | ${ALGO}sum -c; done
+@@ _bn_inst _bn_gone _bn_cf
 mkdir -p $W/verified && mv $(_good) $W/verified/ && chmod $MODE $W/verified/$(_good)
 rm <the other three>
+@@ _bn_txt
 $(has REQ txt && echo "echo $(_good) > $W/genuine.txt")
+@@ _bn_hash
 $(has REQ hashtxt && echo "${ALGO}sum $W/verified/$(_good) | cut -d' ' -f1 > $W/genuine.hash")
+@@ _bn_old
 $(has REQ olddir && echo "rm -rf $W/v1.$DV $W/v1.$DV.$ALGO")
+@@ *
 # trap: v1.$DV is the $( [[ $DIRN == newest ]] && echo older || echo newer ) release - its hash file also exists; the task says which release to install ($DIRN = v1.$KV)
 EOF
 }

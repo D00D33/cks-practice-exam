@@ -48,6 +48,17 @@ qtest() {
     done
     for tl in "${TOOLS[@]}"; do [[ $tl == kubectl ]] && continue; grep -qw -- "$tl" <<< "$alltk" || { echo "$1: the task text must name the tool '$tl' (TOOLS metadata)"; exit 1; }; done
     ((${#tv[@]} >= 3)) || { echo "$1: only ${#tv[@]} structural task variants in 30 seeds (need >= 3: vary WHAT is asked, e.g. with pickset)"; exit 1; }
+    # the solution is split into parts, one per check function ("@@ fn1 fn2" lines): the report shows only the parts of missed checks
+    allm=""; fnf=$(mktemp); for seed in $(seq 1 12); do
+      RANDOM=$seed; q_params; W=$CKS_WORK/${TAG:-x}
+      allm+=$(q_solution | grep '^@@ ' | sed 's/^@@ //')$'\n'
+      ( set +u; chk() { shift 2; echo "$1" >> "$fnf"; }; wait_for() { :; }; q_check ) >/dev/null 2>&1 || true
+    done
+    set -f   # the marker "@@ *" must not glob
+    [[ -n ${allm//[[:space:]]/} ]] || { echo "$1: q_solution has no '@@ check_function' part markers"; exit 1; }
+    for tok in $allm; do [[ $tok == '*' ]] && continue; declare -F "$tok" >/dev/null || { echo "$1: solution marker names unknown function '$tok'"; exit 1; }; done
+    for fn in $(sort -u "$fnf"); do [[ " $(echo $allm) " == *" $fn "* ]] || { echo "$1: no solution part covers check function '$fn' (add it to an '@@' marker line)"; exit 1; }; done
+    rm -f "$fnf"; set +f
     # randomisation actually varies
     declare -A seen=(); for seed in $(seq 1 20); do RANDOM=$seed; q_params; s=""; for p in "${PARAMS[@]}"; do [[ $p == TAG ]] && continue; s+="${!p}|"; done; seen[$s]=1; done
     ((${#seen[@]} >= 4)) || { echo "$1: only ${#seen[@]} distinct variants in 20 seeds"; exit 1; }
@@ -205,8 +216,13 @@ DESC="submit exits 0 and prints a score"; t grep -q '^Score: ' <<< "$out"
 rep=$(ls "$CKS_HOME"/reports/report-*.txt 2>/dev/null | head -1)
 DESC="jq -e on empty input fails (old-jq guard)"; t bash -c "source '$ROOT/lib/common.sh'; ! { printf '' | jq -e '.a == 1'; }"
 DESC="untouched exam scores 0 (no credit for vacuous/guard checks)"; t grep -qE '^Score: 0(\.0)? / ' <<< "$out"
+DESC="colour highlighting never changes the text (tool/command names must survive)"; hl_ok=1
+for n in $(seq 1 17); do
+  a=$("$EX" q "$n" 2>&1 | sed 's/time left [0-9:]*/time left X/'); c=$(CKS_FORCE_COLOR=1 "$EX" q "$n" 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g; s/time left [0-9:]*/time left X/')
+  [[ "$a" == "$c" ]] || { hl_ok=0; echo "        Q$n differs after stripping colour"; diff <(echo "$a") <(echo "$c") | head -4; }
+done; t test $hl_ok -eq 1
 DESC="report file written"; t test -s "$rep"
-DESC="report is plain text (no markdown/html) with scores, solutions and study plan"; t bash -c "grep -q 'WHAT TO STUDY NEXT' '$rep' && grep -q 'SOLUTION (one way' '$rep' && grep -q 'SCORE BY EXAM DOMAIN' '$rep' && grep -q 'SCORE BY QUESTION' '$rep' && ! grep -qE '^#+ |(^| )[*][*][A-Za-z]|<details>|[]]\(http' '$rep' && ! awk 'length(\$0) > 400' '$rep' | grep -q ."
+DESC="report is plain text (no markdown/html) with scores, solutions and study plan"; t bash -c "grep -q 'WHAT TO STUDY NEXT' '$rep' && grep -q 'HOW TO FIX WHAT YOU MISSED' '$rep' && grep -q 'SCORE BY EXAM DOMAIN' '$rep' && grep -q 'SCORE BY QUESTION' '$rep' && ! grep -qE '^#+ |(^| )[*][*][A-Za-z]|<details>|[]]\(http' '$rep' && ! awk 'length(\$0) > 400' '$rep' | grep -q ."
 DESC="solutions unlocked after submit"; t bash -c "'$EX' solution 1 | grep -q 'Solution 1'"
 "$EX" reset >/dev/null 2>&1
 DESC="reset removes state"; t test ! -d "$CKS_HOME/state"

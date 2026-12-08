@@ -65,25 +65,33 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ _fa_file _fa_list
 cat > $(RF) <<YAML
 - list: $LIST
   items: [${SHELLS//,/, }]
-
+YAML
+@@ _fa_mac
+cat >> $(RF) <<YAML
 - macro: $MAC
   condition: container.image.repository = "$IMG"
-
+YAML
+@@ _fa_r1 _fa_r1o
+cat >> $(RF) <<YAML
 - rule: $RULE1
   desc: shell spawned in namespace $NS
   condition: spawned_process and container and proc.name in ($LIST) and k8s.ns.name = "$NS" and not $MAC
   output: "Shell (pod=%k8s.pod.name user=%user.name cmd=%proc.cmdline)"
   priority: $PRIO1
-
+YAML
+@@ _fa_r2
+cat >> $(RF) <<YAML
 - rule: $RULE2
   desc: write below /etc in a container
   condition: open_write and container and fd.name startswith /etc/
   output: "Write below etc (file=%fd.name container=%container.id)"
   priority: $PRIO2
 YAML
+@@ _fa_valid
 falco -V /etc/falco/falco_rules.yaml -V $(RF)
 EOF
 }

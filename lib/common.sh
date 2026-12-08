@@ -70,7 +70,7 @@ shuffle() {
 chk() {
   local w=$1 d=$2 ok=F; shift 2
   ( "$@" ) >/dev/null 2>&1 && ok=P
-  printf '%s|%s|%s\n' "$w" "$ok" "$d" >> "${RESULT_FILE:?}"
+  printf '%s|%s|%s|%s\n' "$w" "$ok" "$1" "$d" >> "${RESULT_FILE:?}"   # weight | P/F | check function | description
 }
 
 # wait_for SECONDS command...   (retry once per second)

@@ -110,12 +110,17 @@ q_solution() {
 This run: hidden faults [$FLT] (1 Opaque type, 2 cert for another host, 3 typo in tls.hosts, 4 wrong secretName, 5 cert valid for only 1 day); extra requirements [$REQ]
 kubectl -n $NS get secret $SECRET -o jsonpath='{.type}'; kubectl -n $NS get ingress $ING -o yaml
 kubectl -n $NS get secret $SECRET -o jsonpath='{.data.tls\\.crt}' | base64 -d | openssl x509 -noout -subject -dates -ext subjectAltName
+@@ _type _san _match _valid _second _evid
 openssl req -x509 -newkey rsa:2048 -nodes -days $d -subj "/CN=$HOST" -addext "subjectAltName=$san" -keyout tls.key -out tls.crt
 kubectl -n $NS delete secret $SECRET                     # the secret TYPE is immutable
 kubectl -n $NS create secret tls $SECRET --cert=tls.crt --key=tls.key
+@@ _ing _route _second
 kubectl -n $NS patch ingress $ING --type=json -p '[{"op":"replace","path":"/spec/tls","value":[{"hosts":[$hosts],"secretName":"$SECRET"}]}]'
+@@ _second
 # second:  kubectl -n $NS edit ingress $ING   -> add a rules[] entry host $HOST2 / -> service $SVC2:80
+@@ _redir
 # redir:   kubectl -n $NS annotate ingress $ING nginx.ingress.kubernetes.io/ssl-redirect=true --overwrite
+@@ _evid
 # evid:    openssl x509 -in tls.crt -noout -fingerprint -sha256 > $W/fingerprint.txt
 EOF
 }

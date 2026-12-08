@@ -97,7 +97,9 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 cd $W
+@@ _c
 jq -c 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="$SECRET" and .objectRef.namespace=="$NS")
        | [.user.username, .sourceIPs[0], .requestReceivedTimestamp]' audit.log          # (decoys: same name in other-$TAG, another secret, a get)
 jq -s '[.[] | select(.user.username=="$EVE" and .responseStatus.code==403)] | length' audit.log
@@ -105,6 +107,7 @@ jq -s '[.[] | select(.user.username=="$EVE" and .responseStatus.code==404)] | le
 jq -s '[.[] | select(.user.username=="$EVE") | .sourceIPs[0]] | unique | length' audit.log
 jq -s 'group_by(.user.username) | map({u: .[0].user.username, n: length}) | max_by(.n)' audit.log
 jq -rs '[.[] | select(.user.username=="$EVE" and .verb=="create" and .objectRef.resource=="pods") | .objectRef.namespace] | unique | join(",")' audit.log
+@@ *
 # this run asks: $REQ    answers:  del=$WHO $IP $TS  c403=$EVECOUNT  busy=$TOP  nspods=$NSLIST  c404=$N404  ips=$IPSN
 EOF
 }

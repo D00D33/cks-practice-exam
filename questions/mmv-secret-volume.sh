@@ -105,10 +105,14 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 # Requirements this run: $REQ   (env style: $ENVSTYLE - with envFrom remove the whole envFrom block)
 kubectl -n $NS edit deploy $DEP
+@@ _sv_nosa
   spec.template.spec:
     automountServiceAccountToken: false            # only if asked
+@@ _sv_mount _sv_ro _sv_items _sv_mode _sv_read _sv_file _sv_only
+  spec.template.spec:
     volumes:
     - name: creds
       secret:
@@ -116,8 +120,15 @@ kubectl -n $NS edit deploy $DEP
         defaultMode: 0400                          # only if asked
         items: [{key: $KEY, path: $FILE}]          # only if asked: ONE key, renamed
     containers[0].volumeMounts: [{name: creds, mountPath: $MOUNT, readOnly: true}]   # readOnly only if asked
+@@ _sv_noenv
+  spec.template.spec:
     # delete the env / envFrom entry that references the Secret
+@@ _sv_imm
 kubectl -n $NS patch secret $SECRET -p '{"immutable": true}'      # only if asked
+@@ dep_ready _sv_read _sv_file _sv_only
+kubectl -n $NS rollout status deploy/$DEP
 kubectl -n $NS exec deploy/$DEP -- ls -l $MOUNT
+@@ _sv_other
+# leave $DEP2 alone
 EOF
 }

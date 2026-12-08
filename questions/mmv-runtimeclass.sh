@@ -111,8 +111,10 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 # Requirements this run: $REQ   (list mode: Deployments $LISTMODE a RuntimeClass)
 # gv: RuntimeClass $RC1 (runsc, overhead cpu $CPU / memory $MEM) + Deployment $DEP; sched adds scheduling.nodeSelector {$SKEY: $SVAL}
+@@ _rc1 _sched
 kubectl apply -f - <<YAML
 apiVersion: node.k8s.io/v1
 kind: RuntimeClass
@@ -122,14 +124,21 @@ overhead:
   podFixed: {cpu: "$CPU", memory: "$MEM"}
 scheduling:
   nodeSelector: {$SKEY: $SVAL}       # only if the task asks for it
----
+YAML
+@@ _rc2
+kubectl apply -f - <<YAML
 apiVersion: node.k8s.io/v1
 kind: RuntimeClass
 metadata: {name: $RC2}               # second: handler $H2, no overhead
 handler: $H2
 YAML
+@@ _dep
 kubectl -n $NS patch deploy $DEP -p '{"spec":{"template":{"spec":{"runtimeClassName":"$RC1"}}}}'
+@@ _pod
 kubectl -n $NS run $POD --image=busybox:1.36 --overrides='{"spec":{"runtimeClassName":"$RC2"}}' -- sleep 1d
+@@ _others
+# do not touch $O1, $O2 and $O3 ($O3 keeps its own RuntimeClass)
+@@ _txt
 # list: $O3 already has a RuntimeClass (decoy) - count it as "with". Do it AFTER the changes above:
 kubectl -n $NS get deploy -o json | jq -r '.items[] | select((.spec.template.spec.runtimeClassName // "") != "") | .metadata.name' | sort > $W/default-runtime.txt   # "with"
 kubectl -n $NS get deploy -o json | jq -r '.items[] | select((.spec.template.spec.runtimeClassName // "") == "") | .metadata.name' | sort > $W/default-runtime.txt   # "without"

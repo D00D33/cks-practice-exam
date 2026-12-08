@@ -123,14 +123,22 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 kubectl -n $NS edit $KIND $DEP
   spec.template.spec:
+@@ _vol _works _ready
     # always: volumes: [{name: logs, hostPath: {path: /var/log/$APP-$TAG, type: Directory}}]
+@@ _type
     # type (this run: $(has REQ type && echo yes || echo no)): type Directory instead of the default/DirectoryOrCreate
+@@ _ro _works
     # ro   (this run: $(has REQ ro && echo yes || echo no)): volumeMounts readOnly: true on reader (/logs) AND forwarder (/out)
+@@ _host
     # ns   (this run: $(has REQ ns && echo "yes - delete $(_hns_text)" || echo no))
+@@ _priv
     # priv (this run: $(has REQ priv && echo "yes - delete privileged: true on forwarder" || echo no))
+@@ _sa
     # sa   (this run: $(has REQ sa && echo "yes - automountServiceAccountToken: false" || echo no))
+@@ _vol _type _ro _other
 # traps: hostPath has no readOnly field - it is the volumeMount that makes it read-only (and EVERY container
 # mounting it needs it: the forwarder sidecar too); the default hostPath type ("") and DirectoryOrCreate
 # hide a wrong path by creating an empty directory; only type Directory fails loudly; host namespaces are

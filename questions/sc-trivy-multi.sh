@@ -78,6 +78,7 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 for i in 1 2 3 4; do
   for img in \$(kubectl -n $NS get deploy app-\$i -o jsonpath='{.spec.template.spec.initContainers[*].image} {.spec.template.spec.containers[*].image}'); do
     echo "app-\$i \$img \$(trivy image -q --severity CRITICAL --ignore-unfixed --format json \$img | jq '[.Results[]?.Vulnerabilities[]?] | length')"
@@ -85,8 +86,15 @@ for i in 1 2 3 4; do
 done
 # TRAPS: the init container image counts; --ignore-unfixed drops findings without a fix (the plain CRITICAL count is different);
 # a Deployment fails if EITHER image has fixable CRITICALs. CVE data changes daily - the grader re-scans at submit time.
-kubectl -n $NS delete deploy <failing ones>; kubectl -n $NS label deploy <kept ones> scan-passed=true
-printf '%s\n' <deleted names> | sort > $W/deleted.txt; echo <sum for app-$CNT> > $W/count.txt
+@@ _state
+kubectl -n $NS delete deploy <failing ones>
+@@ _labels
+kubectl -n $NS label deploy <kept ones> scan-passed=true
+@@ _deleted
+printf '%s\n' <deleted names> | sort > $W/deleted.txt
+@@ _count
+echo <sum for app-$CNT> > $W/count.txt
+@@ *
 # this exam's images: $(cat "$W/deployments.txt" 2>/dev/null | tr '\n' ';')
 EOF
 }

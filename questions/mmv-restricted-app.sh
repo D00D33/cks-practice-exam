@@ -116,24 +116,57 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 kubectl -n $NS describe rs -l app=$DEP     # FailedCreate: violates PodSecurity "restricted" ... / must specify limits
-kubectl -n $NS edit deploy $DEP            # pod template:
-  spec:
-    securityContext: {runAsNonRoot: true, runAsUser: 101, seccompProfile: {type: RuntimeDefault}}
-    volumes: [{name: html, emptyDir: {}}, {name: tmp, emptyDir: {}}]     # no hostPath
-    initContainers:
-    - name: init-content            # the INIT container is checked too: no privileged, drop ALL, ...
-      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
-      resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 50m, memory: 32Mi}}
-    containers:
-    - name: web
-      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
-      resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 200m, memory: 128Mi}}
-      volumeMounts: [{name: html, mountPath: /usr/share/nginx/html}, {name: tmp, mountPath: /tmp}]
 # Requirements this run: $REQ  (ns = namespace unchanged, ro = read-only rootfs + /tmp, probe = readinessProbe 8080,
 #   noauto = automountServiceAccountToken: false in the pod template (spec.template.spec), other = leave $DEP2 alone)
 # traps: the quota forces requests+limits on every container (init too); restricted covers initContainers;
 # nginx needs a writable /tmp once the root filesystem is read-only; do NOT relabel the namespace.
+kubectl -n $NS edit deploy $DEP            # pod template:
+@@ _restricted
+  spec:
+    securityContext: {runAsNonRoot: true, runAsUser: 101, seccompProfile: {type: RuntimeDefault}}
+    initContainers:
+    - name: init-content            # the INIT container is checked too: no privileged, drop ALL, ...
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
+    containers:
+    - name: web
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+@@ _ro
+  spec:
+    volumes: [{name: html, emptyDir: {}}, {name: tmp, emptyDir: {}}]     # no hostPath
+    containers:
+    - name: web
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+      volumeMounts: [{name: html, mountPath: /usr/share/nginx/html}, {name: tmp, mountPath: /tmp}]
+@@ _nohp
+  spec:
+    volumes: [{name: html, emptyDir: {}}, {name: tmp, emptyDir: {}}]     # no hostPath
+    containers:
+    - name: web
+      volumeMounts: [{name: html, mountPath: /usr/share/nginx/html}, {name: tmp, mountPath: /tmp}]
+@@ _res
+  spec:
+    initContainers:
+    - name: init-content            # the INIT container is checked too: no privileged, drop ALL, ...
+      resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 50m, memory: 32Mi}}
+    containers:
+    - name: web
+      resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 200m, memory: 128Mi}}
+@@ _probe
+  spec:
+    containers:
+    - name: web
+      readinessProbe: {httpGet: {path: /, port: 8080}}
+@@ _noauto
+  spec:
+    automountServiceAccountToken: false
+@@ _ns_ok
+# do NOT relabel or weaken the namespace $NS (pod-security enforce label and ResourceQuota stay as they are)
+@@ _other
+# leave $DEP2 alone
+@@ dep_ready _serves
+kubectl -n $NS rollout status deploy/$DEP
 kubectl -n $NS exec deploy/$DEP -c web -- wget -qO- http://127.0.0.1:8080
 EOF
 }

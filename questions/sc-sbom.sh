@@ -66,9 +66,13 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ _ok_file _ok_fmt _has_pkg
 $( [[ $GEN == bom ]] && echo "bom generate --image $IMG --format json --output $W/sbom.json" || echo "trivy image --format $FMT --output $W/sbom.json $IMG" )
+@@ _a1
 jq -r '$( [[ $FMT == cyclonedx ]] && echo ".components[] | select(.name==\"$PKG\") | .version" || echo ".packages[] | select(.name==\"$PKG\") | .versionInfo" )' $W/sbom.json
+@@ _a2
 jq '[$( [[ $FMT == cyclonedx ]] && echo ".components[].name" || echo ".packages[].name" ) | select(startswith(\"lib\"))] | length' $W/sbom.json
+@@ _a3
 trivy sbom --severity HIGH,CRITICAL --format json $W/sbom.json | jq '[.Results[]?.Vulnerabilities[]?.VulnerabilityID] | unique | length'
 EOF
 }

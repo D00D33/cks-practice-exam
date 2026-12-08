@@ -295,7 +295,7 @@ cmd_list() {
 KNOWN_TOOLS=(trivy bom kube-bench kubectl etcdctl crictl falco jq openssl hexdump apparmor_parser aa-status aa-enforce aa-complain systemctl journalctl strace sha512sum sha256sum base64 curl wget crictl netstat ss)
 # highlight: tool/command names in bold yellow, generated names/namespaces/ports/paths in bold cyan (tty only)
 highlight() {
-  if [[ ! -t 1 || -n ${NO_COLOR:-} ]] || ! command -v perl >/dev/null; then cat; return; fi
+  if [[ ( ! -t 1 && -z ${CKS_FORCE_COLOR:-} ) || -n ${NO_COLOR:-} ]] || ! command -v perl >/dev/null; then cat; return; fi
   local p v vals=() tools=("${KNOWN_TOOLS[@]}" "${TOOLS[@]:-}")
   for p in "${PARAMS[@]}"; do
     [[ $p == TAG ]] && continue; v=${!p:-}; ((${#v} >= 3)) && vals+=("$v")
@@ -303,7 +303,7 @@ highlight() {
   local av at
   av=$(printf '%s\n' "${vals[@]:-}" | awk 'NF{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq)
   at=$(printf '%s\n' "${tools[@]}" | awk 'NF{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq)
-  CKS_HL="$av" CKS_TL="$at" perl -pe 'BEGIN { my @v = map { quotemeta } grep { length } split /\n/, $ENV{CKS_HL}; my @t = map { quotemeta } grep { length } split /\n/, $ENV{CKS_TL}; $rt = join "|", @t; $all = join "|", (@t, @v) } s/(?<![\w-])($all)(?![\w-])/ ($1 =~ m{^(?:$rt)$}) ? "\e[1;33m$1\e[0m" : "\e[1;36m$1\e[0m" /ge'
+  CKS_HL="$av" CKS_TL="$at" perl -pe 'BEGIN { my @v = map { quotemeta } grep { length } split /\n/, $ENV{CKS_HL}; my @t = map { quotemeta } grep { length } split /\n/, $ENV{CKS_TL}; $rt = join "|", @t; $all = join "|", (@t, @v) } s/(?<![\w-])($all)(?![\w-])/ my $m = $1; ($m =~ m{^(?:$rt)$}) ? "\e[1;33m$m\e[0m" : "\e[1;36m$m\e[0m" /ge'
 }
 
 print_tools() {
@@ -343,12 +343,12 @@ grade_question() { # sets Q_EARNED Q_TOTAL Q_SCORE for question already loaded
   local bf=$STATE/base${CUR_N:-0}
   [[ -f $bf ]] || : > "$bf"
   awk -F'|' -v bf="$bf" 'BEGIN { while ((getline l < bf) > 0) b[l] = 1 }
-    { w[NR] = $1; r[NR] = $2; d[NR] = substr($0, length($1) + length($2) + 3); t += $1
+    { w[NR] = $1; r[NR] = $2; f[NR] = $3; d[NR] = substr($0, length($1) + length($2) + length($3) + 4); t += $1
       if ($2 == "P") { if (NR in b) g += $1; else e += $1 } }
     END { if (e > 0) e += g
       for (i = 1; i <= NR; i++) { rr = r[i]; dd = d[i]
         if (rr == "P" && (i in b) && !(e > 0)) { rr = "F"; dd = dd "  [no credit: already true before you started]" }
-        printf "%s|%s|%s\n", w[i], rr, dd > (FILENAME ".graded") }
+        printf "%s|%s|%s|%s\n", w[i], rr, f[i], dd > (FILENAME ".graded") }
       printf "%s %s\n", e + 0, t + 0 }' "$RESULT_FILE" > "$RESULT_FILE.sum"
   mv "$RESULT_FILE.graded" "$RESULT_FILE" 2>/dev/null
   read -r Q_EARNED Q_TOTAL < "$RESULT_FILE.sum"
@@ -358,14 +358,32 @@ grade_question() { # sets Q_EARNED Q_TOTAL Q_SCORE for question already loaded
 cmd_check() {
   need_exam; ((PRACTICE)) || die "'check' is only available in practice mode (start --practice)"
   load_q "${1:?usage: cks-exam check N}"; grade_question
-  while IFS='|' read -r w r d; do [[ $r == P ]] && echo "  PASS ($w) $d" || echo "  FAIL ($w) $d"; done < "$RESULT_FILE"
+  while IFS='|' read -r w r _fn d; do [[ $r == P ]] && echo "  PASS ($w) $d" || echo "  FAIL ($w) $d"; done < "$RESULT_FILE"
   echo "Score: $Q_SCORE / $POINTS"
 }
 
 cmd_solution() {
   need_exam
   ((PRACTICE || SUBMITTED)) || die "solutions unlock after 'cks-exam submit' (or use start --practice)"
-  load_q "${1:?usage: cks-exam solution N}"; echo "=== Solution $1: $TITLE ==="; q_solution
+  load_q "${1:?usage: cks-exam solution N}"; echo "=== Solution $1: $TITLE ==="; q_solution | sol_full
+}
+
+# ---- solutions are split into parts by marker lines:  "@@ check_fn1 check_fn2"  starts a part that explains how to satisfy those
+# checks; "@@ *" (or text before the first marker) is shown whenever any part is shown. The report prints only the parts of the
+# checks that were missed; `cks-exam solution N` prints everything.
+sol_full() { grep -v '^@@ '; }
+sol_for() {   # sol_for "failed_fn1 failed_fn2" < solution   (no markers in the solution -> everything)
+  awk -v want=" $1 " '
+    { lines[NR] = $0; if ($0 ~ /^@@ /) marked = 1 }
+    END {
+      scope = "*"
+      for (i = 1; i <= NR; i++) {
+        if (lines[i] ~ /^@@ /) { scope = substr(lines[i], 4); continue }
+        show = !marked || scope == "*"
+        if (!show) { n = split(scope, a, / +/); for (k = 1; k <= n; k++) if (a[k] != "" && index(want, " " a[k] " ")) show = 1 }
+        if (show) print lines[i]
+      }
+    }'
 }
 
 # ---- plain-text report helpers (the report is read with cat or vim: 78 columns, no markup) ----
@@ -397,9 +415,10 @@ txt_fill() {
       match($0, /^[ ]*([-*] |[0-9]+[.)] )?/); li = RLENGTH; ll = substr($0, 1, li); rest = substr($0, li + 1)
       bullet = (ll ~ /[-*0-9]/); aligned = (rest ~ /[^ ] {2,}[^ ]/)
       textind = li; plainind = match($0, /[^ ]/) - 1
-      if (have && !bullet && !aligned && !pendaligned && plainind == ind) { txt = txt " " rest; next }
+      # join only genuine continuation lines: indented deeper than the line that started the item, or aligned under a bullet/number text
+      if (have && !bullet && !aligned && !pendaligned && (plainind > base || (hadbullet && plainind == ind) || (!hadbullet && plainind == base && rest ~ /^[a-z(]/ && rest !~ /^[a-z-]+( [0-9]+)?[:)]/ && txt !~ /[:.?!]$/))) { txt = txt " " rest; next }
       flush()
-      lead = ll; txt = rest; ind = li; pad = rep(li); have = 1; pendaligned = aligned
+      lead = ll; txt = rest; ind = li; pad = rep(li); have = 1; pendaligned = aligned; base = plainind; hadbullet = bullet
     }
     END { flush() }'
 }
@@ -435,13 +454,19 @@ cmd_submit() {
     {
       echo; txt_rule =; printf ' Q%s   %s / %s points   [%s]\n' "$n" "$Q_SCORE" "$POINTS" "${DOMAIN_NAME[$DOMAIN]}"
       txt_wrap '' "$TITLE" 1; txt_rule =
-      echo; echo " TASK AS GIVEN"; q_task | txt_fill 74 | sed 's/^\(.\)/    \1/'
-      echo; echo " WHAT WAS CHECKED   ([x] earned, [ ] missed; the number is the points)"
-      while IFS='|' read -r w r dsc; do
-        if [[ $r == P ]]; then txt_item "[x]" "$w" "$dsc"; else txt_item "[ ]" "$w" "$dsc"; fi
-      done < "$RESULT_FILE"
-      echo; echo " SOLUTION (one way to do it)"; q_solution | sed 's/[[:space:]]*$//; s/^\(.\)/    \1/'
-      if awk -v e="$Q_EARNED" -v t="$Q_TOTAL" 'BEGIN{exit !(e < t)}'; then
+      if [[ $st == FULL ]]; then
+        echo; echo " Full marks. Every check passed - nothing to review here."
+        while IFS='|' read -r w r _fn dsc; do txt_item "[x]" "$w" "$dsc"; done < "$RESULT_FILE"
+      else
+        echo; echo " TASK AS GIVEN"; q_task | txt_fill 74 | sed 's/^\(.\)/    \1/'
+        echo; echo " WHAT WAS CHECKED   ([x] earned, [ ] missed; the number is the points)"
+        local failed=""
+        while IFS='|' read -r w r fn dsc; do
+          if [[ $r == P ]]; then txt_item "[x]" "$w" "$dsc"; else txt_item "[ ]" "$w" "$dsc"; failed+=" $fn"; fi
+        done < "$RESULT_FILE"
+        local part; part=$(q_solution | sol_for "$failed" | sed 's/[[:space:]]*$//; s/^\(.\)/    \1/')
+        [[ -n ${part//[[:space:]]/} ]] || part=$(q_solution | sol_full | sed 's/[[:space:]]*$//; s/^\(.\)/    \1/')
+        echo; echo " HOW TO FIX WHAT YOU MISSED (only the parts for the [ ] lines above)"; printf '%s\n' "$part"
         echo; echo " STUDY THIS (docs you may open in the real exam)"
         local s; for s in "${STUDY[@]}"; do echo "    - ${s%%|*}"; echo "      ${s#*|}"; done
       fi

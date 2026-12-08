@@ -109,22 +109,28 @@ q_check() {
 q_solution() {
   cat <<EOF
 This run: $REQ   (only the matching lines apply)
+@@ _sa_off _tpl_off _no_vol dep_ready
 # nomount
 kubectl -n $NS patch sa $SA1 -p '{"automountServiceAccountToken": false}'
 kubectl -n $NS patch deploy $DEP1 -p '{"spec":{"template":{"spec":{"automountServiceAccountToken": false}}}}'
+@@ _sa_off
 # defsa
 kubectl -n $NS patch sa default -p '{"automountServiceAccountToken": false}'
+@@ _stray_ok
 # stray: pod specs are immutable, so the pod has to be recreated. Opt out at pod level (or on $SA1 first):
 kubectl -n $NS get pod $POD -o yaml > p.yaml   # add spec.automountServiceAccountToken: false, drop status/uid etc.
 kubectl -n $NS delete pod $POD --wait && kubectl -n $NS apply -f p.yaml
+@@ _clean
 # cleanup
 kubectl -n $NS get rolebinding $BND -o wide ; kubectl -n $NS delete rolebinding $BND
 kubectl -n $NS auth can-i create pods --as=system:serviceaccount:$NS:default      # no
+@@ _sa2_perm _dep2_sa _dep2_roll _role_ns
 # lister
 kubectl -n $NS create sa $SA2
 kubectl -n $NS create role $ROLE --verb=get,list --resource=$RES2
 kubectl -n $NS create rolebinding $ROLE --role=$ROLE --serviceaccount=$NS:$SA2
 kubectl -n $NS set serviceaccount deploy/$DEP2 $SA2
+@@ _dep2_sa _dep2_roll
 # trap: when defsa applies, $DEP2 only works because it now has its own SA with a mounted token
 kubectl -n $NS exec deploy/$DEP2 -- sh -c 'ls /var/run/secrets/kubernetes.io/serviceaccount'
 EOF

@@ -145,8 +145,10 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ _name_ok
 cat $W/aa-status.txt        # enforce: $PROF, $DB, docker-default - complain: $CPLX
 echo $PROF > $W/profile-name.txt        # (enforce-count.txt: the number under "profiles are in enforce mode"; others.txt: the other cks-* names, sorted)
+@@ _web_ok _init_ok _valid_api _placed _intact
 # faults planted here: $FAULTS
 #   name = refers to the complain-mode profile $CPLX      prefix = "localhost/NAME" is annotation syntax, the field takes the bare name
 #   case = Localhost is case-sensitive   key = localhostProfile   level = securityContext goes INSIDE template.spec

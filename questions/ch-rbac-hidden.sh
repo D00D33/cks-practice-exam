@@ -120,12 +120,19 @@ q_check() {
 q_solution() {
   cat <<EOF
 kubectl auth can-i --list --as=system:serviceaccount:$NS:$SA -n $NS     # shows the excess; this run's hidden sources: $REQ
+@@ _exec
 $( has REQ exec && echo "# Role ops: pods/exec create rule  -> remove that rule (kubectl -n $NS edit role ops)" )
+@@ _pods
 $( has REQ create && echo "# Role ops: pods create rule       -> remove that rule" )
+@@ _wr _sa2
 $( has REQ edit && echo "kubectl -n $NS patch rolebinding team-edit --type=json -p '[{\"op\":\"remove\",\"path\":\"/subjects/0\"}]'      # remove ONLY $SA, $SA2 still needs it" )
+@@ _sec _sa2
 $( has REQ secrets && echo "kubectl patch clusterrolebinding $CR-bind --type=json -p '[{\"op\":\"remove\",\"path\":\"/subjects/0\"}]'      # same here: shared with $SA2" )
+@@ _rb
 $( has REQ rbw && echo "kubectl delete clusterrolebinding $CR2-bind                                                         # only $SA is bound: delete the binding" )
+@@ _can _sa2
 # TRAP: deleting team-edit, $CR-bind or the ClusterRole $CR breaks $SA2. The same permission can come from a Role, the built-in edit role and a ClusterRole at once.
+@@ *
 kubectl auth can-i --list --as=system:serviceaccount:$NS:$SA -n $NS
 EOF
 }

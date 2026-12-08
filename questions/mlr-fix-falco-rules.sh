@@ -91,15 +91,28 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 falco -V $FALCO_DEFAULT -V $W/rules.yaml        # read the first error, fix, repeat - errors hide each other
 # faults in this run: $FLT   (extra requirements: $EXT)
+@@ _struct _items
+# repair the file in place: do not delete or rename the list, the macro or the rules, and keep the list items [$SHELLS]
+@@ _valid _meaning
 # 1 indentation of 'condition' (all keys of a rule need the same indent)
 # 2 macro 'spawned_proces' -> spawned_process    3 field 'proc.nam' -> proc.name
-# 4 list reference '${LIST}s' -> $LIST           5 rule 1 without priority -> add "priority: WARNING"
-# 6 rule 2 priority SEVERE is not a Falco priority (EMERGENCY ALERT CRITICAL ERROR WARNING NOTICE INFORMATIONAL DEBUG)
+# 4 list reference '${LIST}s' -> $LIST
 # 7 macro 'open_writ' in rule 2 -> open_write
-# extras (only if listed above): sp -> priority: $SP in rule 1;  rp -> priority: $RP in rule 2;
-#   dis -> add "  enabled: false" to rule 2;  ev -> falco -V $FALCO_DEFAULT -V $W/rules.yaml > $W/validation.txt 2>&1
+@@ _valid _prio
+# 5 rule 1 without priority -> add "priority: WARNING"
+# 6 rule 2 priority SEVERE is not a Falco priority (EMERGENCY ALERT CRITICAL ERROR WARNING NOTICE INFORMATIONAL DEBUG)
+@@ _sp
+# sp (only if listed above): priority: $SP in rule 1
+@@ _rp
+# rp (only if listed above): priority: $RP in rule 2
+@@ _dis
+# dis (only if listed above): add "  enabled: false" to rule 2
+@@ _ev
+# ev (only if listed above): falco -V $FALCO_DEFAULT -V $W/rules.yaml > $W/validation.txt 2>&1
+@@ _valid
 falco -V $FALCO_DEFAULT -V $W/rules.yaml && echo valid
 EOF
 }

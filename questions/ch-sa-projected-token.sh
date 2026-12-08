@@ -106,12 +106,17 @@ q_check() {
 q_solution() {
   cat <<EOF
 This run: base task + [$REQ]
+@@ _no_default _neighbour _sa_auto _rolled
 # TRAP: setting automountServiceAccountToken: false on the ServiceAccount would also take the token from $DEP2.
 # Disable it on the POD TEMPLATE of $DEP only, and add the projected volume:
+@@ *
 kubectl -n $NS edit deploy $DEP
   spec.template.spec:
+@@ _no_default _neighbour _sa_auto
     automountServiceAccountToken: false
+@@ _newsa
     serviceAccountName: $SA3                  # only if newsa (kubectl -n $NS create sa $SA3)
+@@ _proj _aud _ca _side
     volumes:
     - name: id-token
       projected:
@@ -119,9 +124,12 @@ kubectl -n $NS edit deploy $DEP
         - serviceAccountToken: {audience: $AUD, expirationSeconds: $EXP, path: token}
         - configMap: {name: kube-root-ca.crt, items: [{key: ca.crt, path: ca.crt}]}      # only if ca
     containers: main.volumeMounts: [{name: id-token, mountPath: $MP, readOnly: true}]    # side: do NOT mount it into log-shipper
+@@ _dual
 # dual: in $DEP2 add a second projected volume (audience $AUD2, path token) mounted read-only at $MP2; do not disable its default token
+@@ _claims
 # claims:
 kubectl -n $NS exec deploy/$DEP -c main -- cat $MP/token | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r '(.aud | if type=="array" then .[0] else . end), .sub' > $W/claims.txt
+@@ _neighbour _dual _rolled
 kubectl -n $NS get pod -l app=$DEP2 -o jsonpath='{.items[0].spec.volumes[*].name}'   # kube-api-access-... still there
 EOF
 }

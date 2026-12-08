@@ -103,22 +103,30 @@ q_check() {
 q_solution() {
   cat <<EOF
 # this run: flavor=$FLAV, extras=$REQ
+@@ _ing_secret
 kubectl -n $NS create secret tls $SECRET --cert=$W/tls.crt --key=$W/tls.key
 EOF
   if [[ $FLAV == path ]]; then cat <<EOF
+@@ _ing_route _ing_tls
 kubectl -n $NS create ingress $ING --rule="$HOST/*=$SVC1:$P1,tls=$SECRET" --rule="$HOST$PATH2*=$SVC2:$P2"
 #   (a trailing * on the path = pathType Prefix; tls=<secret> on one rule is enough)
 EOF
   else cat <<EOF
+@@ _ing_route _ing_tls
 kubectl -n $NS create ingress $ING --rule="$HOST/*=$SVC1:$P1,tls=$SECRET" --rule="$HOST2/*=$SVC2:$P2,tls=$SECRET"
 #   spec.tls must list BOTH hosts (edit the Ingress if only one was generated)
 EOF
   fi
   cat <<EOF
+@@ _ing_route _ing_tls
 kubectl -n $NS get ing $ING -o yaml     # verify
+@@ _ing_old _ing_kept
 # applies only if requested: kubectl -n $NS delete ing old-http   (otherwise do NOT touch it)
+@@ _ing_exp
 # expiry:      date -u -d "\$(openssl x509 -enddate -noout -in $W/tls.crt | cut -d= -f2)" +%F > $W/expiry.txt
+@@ _ing_fp
 # fingerprint: openssl x509 -noout -fingerprint -sha256 -in $W/tls.crt | cut -d= -f2 > $W/fingerprint.txt
+@@ _ing_ann
 # annotation:  kubectl -n $NS annotate ing $ING nginx.ingress.kubernetes.io/ssl-redirect="$ANNV"
 EOF
 }

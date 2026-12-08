@@ -63,7 +63,9 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ _label
 kubectl label ns $NS2 env=$ENV
+@@ _sel _and _ip _only _deny
 kubectl -n $NS apply -f - <<YAML
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

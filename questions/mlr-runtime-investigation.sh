@@ -85,15 +85,23 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 # this run: $KINDS
+@@ _rt_listener
 for p in \$(kubectl -n $NS get pods -o name); do echo "== \$p"; kubectl -n $NS exec \$p -- netstat -ltn; done
 #  -> only the pod of $LISTEN listens on :$PORT        kubectl -n $NS delete deploy $LISTEN
+@@ _rt_txt
 kubectl -n $NS get deploy -o json | jq -r '.items[] | select(any(.spec.template.spec.volumes[]?; .hostPath != null)) | .metadata.name' | sort > $W/hostpath.txt
+@@ _rt_priv
 kubectl -n $NS get deploy -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .securityContext.privileged == true)) | .metadata.name'
 #  -> $PRIV        kubectl -n $NS scale deploy $PRIV --replicas=0
+@@ _rt_hn
 kubectl -n $NS get deploy -o json | jq -r '.items[] | select(.spec.template.spec.hostNetwork == true) | .metadata.name'
 #  -> $HN          kubectl -n $NS patch deploy $HN --type=json -p '[{"op":"remove","path":"/spec/template/spec/hostNetwork"}]'
+@@ _rt_run
 for p in \$(kubectl -n $NS get pods -o name); do echo "== \$p"; kubectl -n $NS exec \$p -- ls -a /tmp; done
 #  -> only the pod of $RUN has /tmp/$FN ($OK1 only mentions it in an env var)   kubectl -n $NS scale deploy $RUN --replicas=0
+@@ _rt_rest
+# touch only the Deployments named above - all the others keep their replicas
 EOF
 }

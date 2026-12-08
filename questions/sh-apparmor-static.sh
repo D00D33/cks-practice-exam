@@ -203,17 +203,23 @@ q_check() {
 
 q_solution() {
   local r rs=() ; for r in $REQ; do rs+=("$r"); done
+  echo "@@ *"
   echo "# static exercise: apparmor_parser -Q parses a profile WITHOUT loading it (works inside containers)"
+  echo "@@ _okenf _hasrule _clean"
   echo "cat > $W/$PROF.profile <<'PROFILE'"; _prof_text "$PROF" attach_disconnected "${rs[@]}"; echo "PROFILE"
   if [[ $FLV == complain ]]; then
+    echo "@@ _okcomp _same"
     echo "cat > $W/$PROF2.profile <<'PROFILE'"; _prof_text "$PROF2" attach_disconnected,complain "${rs[@]}"; echo "PROFILE"
   else
+    echo "@@ _okenf _only"
     echo "cat > $W/$PROF2.profile <<'PROFILE'"; _prof_text "$PROF2" attach_disconnected "$(_first)"; echo "PROFILE"
   fi
   cat <<EOF
+@@ _okenf _okcomp
 apparmor_parser -QK $W/$PROF.profile; echo "exit=$?"; apparmor_parser -QK $W/$PROF2.profile; echo "exit=$?"
 # exit=0 means valid. A "Cache read/write disabled: interface file missing" line is only a warning: this node has no AppArmor in the kernel
 
+@@ _app_ok _side_ok _valid_api _intact
 # $W/pod.yaml - the profile reference is the profile NAME inside the file ($PROF), never the file name ($PROF.profile).
 # 'Localhost' needs localhostProfile; RuntimeDefault/Unconfined must NOT have one; a container-level appArmorProfile
 # overrides the pod-level one; the annotation form is deprecated (remove it, use the field):

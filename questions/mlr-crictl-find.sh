@@ -75,13 +75,20 @@ q_check() {
 q_solution() {
   cat <<EOF
 # this run: target container $TC, decoy=$DECOY, outputs: $REQ
+@@ _c_sb _c_cid
 crictl pods --name $POD --namespace $NS                       # POD ID  (a name search is a regex/prefix match: $POD-copy or the other namespace also show up)
+@@ _c_cid
 crictl ps --pod <POD ID> --name $TC                           # CONTAINER ID (truncated) -> add -q for the full ID
+@@ _c_cid _c_pid _c_img _c_log
 crictl ps --name '^$TC\$' --label io.kubernetes.pod.name=$POD --label io.kubernetes.pod.namespace=$NS -q > $W/cid.txt
+@@ _c_pid
 crictl inspect \$(cat $W/cid.txt) | jq .info.pid > $W/pid.txt
-crictl pods --name '^$POD\$' --namespace $NS -q > $W/sandbox.txt
-crictl inspect \$(cat $W/cid.txt) | jq -r '.status.imageRef'   # ...@sha256:<digest> -> keep the digest -> $W/image.txt
-crictl inspect \$(cat $W/cid.txt) | jq -r '.status.logPath' > $W/log.txt
 cat /proc/\$(cat $W/pid.txt)/cgroup | head -2               # contains the container ID
+@@ _c_sb
+crictl pods --name '^$POD\$' --namespace $NS -q > $W/sandbox.txt
+@@ _c_img
+crictl inspect \$(cat $W/cid.txt) | jq -r '.status.imageRef'   # ...@sha256:<digest> -> keep the digest -> $W/image.txt
+@@ _c_log
+crictl inspect \$(cat $W/cid.txt) | jq -r '.status.logPath' > $W/log.txt
 EOF
 }

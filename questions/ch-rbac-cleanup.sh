@@ -71,11 +71,16 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 kubectl get clusterrolebinding -o json | jq -r '.items[] | select(.roleRef.name=="$ROLE_T")
   | [.metadata.name, ([.subjects[]? | "\(.kind):\(.namespace // "-"):\(.name)"] | join(" "))] | @tsv'
+@@ _gone
 kubectl delete clusterrolebinding $CRBA $CRBA2 $( has REQ b && echo "$CRBB" )
+@@ _crbc
 $( has REQ c && echo "kubectl edit clusterrolebinding $CRBC      # remove the subject ServiceAccount $BAD3 in $NS only" )
+@@ _removed
 printf '%s\n' $CRBA $CRBA2 $( has REQ b && echo "$CRBB" ) | sort > $W/removed.txt
+@@ _here _rb _gone _crbc
 # this run: $REQ.  traps: $( has REQ b && echo "$CRBB is a GROUP subject; " )$( has REQ e && echo "$CRBE is a $BAD1 in another namespace; " )$( has REQ f && echo "$CRBF binds the same SA to view (not $ROLE_T); " )$( has REQ g && echo "a RoleBinding is not a ClusterRoleBinding; " )$( has REQ d && echo "$CRBD is a human" )
 EOF
 }

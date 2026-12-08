@@ -99,8 +99,10 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 # Optional rules in the policy below are marked for THIS run:
 #   tag: $(has REQ tag && echo required || echo "not required")   init: $(has REQ init && echo required || echo "not required")   priv: $(has REQ priv && echo required || echo "not required")   staging binding: $(has REQ stg && echo "required ($SA)" || echo "not required")
+@@ _policy _bind _bind2 _denied _init_bad _priv_bad _allowed _free
 kubectl apply -f - <<YAML
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy

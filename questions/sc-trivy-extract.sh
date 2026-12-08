@@ -82,7 +82,9 @@ q_check() {
 q_solution() {
   local q n=0
   cat <<'EOF'
+@@ *
 trivy image -q --format json --severity CRITICAL,HIGH IMAGE > scan.json
+@@ _ans
 # crit    distinct CRITICAL IDs
 jq '[.Results[].Vulnerabilities[]? | select(.Severity=="CRITICAL") | .VulnerabilityID] | unique | length' scan.json
 # toppkg  (use "HIGH" for toppkgh)
@@ -96,6 +98,7 @@ jq '[.Results[].Vulnerabilities[]? | select(.Severity=="CRITICAL" and (.FixedVer
 # highfix HIGH IDs that have a fix
 jq '[.Results[].Vulnerabilities[]? | select(.Severity=="HIGH" and (.FixedVersion // "") != "") | .VulnerabilityID] | unique | length' scan.json
 EOF
+  echo '@@ *'
   echo "# image $IMG; asked this run, in order:"
   for q in $QS; do n=$((n + 1)); echo "#   line $n ($q): $(_t "$q")"; done
 }

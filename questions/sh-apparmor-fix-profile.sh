@@ -136,13 +136,16 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ _good
 apparmor_parser -QK $W/$PROF.profile; echo "exit=$?"      # a syntax error prints line number + reason and exits non-zero (missing comma, unknown include...)
 # "Cache read/write disabled: interface file missing" is only a warning on a node without AppArmor in the kernel
+@@ _good _named _enforce _hasrule _clean
 # problems planted in this draft: $FAULTS
 #   comma = a rule without its trailing comma   include = #include <abstractions/bse> (no such file)   name = profile name differs from the spec
 #   complain = flags=(complain) left on          extra = a deny that blocks normal work (/tmp)        wrongpath = the first restriction targets the wrong thing
 # the corrected file:
 EOF
   _draft ""
+  echo "@@ _good"
   echo "apparmor_parser -QK $W/$PROF.profile && echo valid"
 }

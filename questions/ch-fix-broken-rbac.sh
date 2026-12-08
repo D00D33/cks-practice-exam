@@ -91,12 +91,19 @@ q_solution() {
 kubectl -n $NS get role,rolebinding -o yaml          # compare roleRef, subjects (kind AND namespace), apiGroups, verbs, resources
 kubectl auth can-i --list --as=system:serviceaccount:$NS:$SA -n $NS
 # Faults in THIS exam: $FX, $FY, $FZ   (needs: $REQ)
+@@ _dep _pods _logs _cm _least _ns2 _sa2
 #  1 binding subject namespace wrong   -> subjects[0].namespace: $NS
+@@ _dep _least _ns2 _sa2
 #  2 deployments rule apiGroups [""]   -> ["apps"]
+@@ _pods _least _ns2 _sa2
 #  3 pods rule has no "list"           -> verbs: ["get","list"]
+@@ _dep _pods _logs _cm _least _ns2 _sa2
 #  4 roleRef names a missing Role      -> roleRef is IMMUTABLE: delete the RoleBinding and recreate it with roleRef $ROLE
+@@ _logs _least _ns2 _sa2
 #  5 pods/log missing                  -> resources: ["pods","pods/log"]
+@@ _dep _pods _logs _cm _least _ns2 _sa2
 #  6 subject kind User                 -> kind: ServiceAccount
+@@ _cm _least _ns2 _sa2
 #  7 configmaps rule has "list"        -> verbs: ["get"]
 EOF
 }

@@ -70,14 +70,20 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 for i in 1 2 3 4; do
   img=\$(kubectl -n $NS get deploy app-\$i -o jsonpath='{.spec.template.spec.containers[0].image}')
   echo "app-\$i \$img \$(trivy image -q --severity CRITICAL --format json \$img | jq '[.Results[]?.Vulnerabilities[]?] | length')"
 done
+@@ _dep_state
 kubectl -n $NS delete deploy <those with a count > 0>
+@@ _labels
 kubectl -n $NS label deploy <the others> scanned=true
+@@ _deleted_txt
 printf '%s\n' <deleted names> | sort > $W/deleted.txt
+@@ _count_txt
 echo <count of app-$CNT> > $W/count.txt
+@@ *
 # This exam's images: app-1=$I1 app-2=$I2 app-3=$I3 app-4=$I4  (CVE data changes daily; the grader rescans at submit time)
 EOF
 }

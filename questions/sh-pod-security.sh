@@ -120,16 +120,18 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ _ps_label _ps_wa _ps_deny
 kubectl label ns $NS pod-security.kubernetes.io/enforce=$LEVEL pod-security.kubernetes.io/warn=restricted pod-security.kubernetes.io/audit=restricted
-$( has OPT ver && echo "kubectl label ns $NS pod-security.kubernetes.io/enforce-version=v1.$VPIN --overwrite" )
-$( has OPT dep && echo "kubectl -n $NS edit deploy $DEP        # remove hostNetwork + privileged (restricted also needs: allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001, capabilities.drop: [ALL], seccompProfile.type: RuntimeDefault)" )
+$( has OPT ver && echo "@@ _ps_ver" && echo "kubectl label ns $NS pod-security.kubernetes.io/enforce-version=v1.$VPIN --overwrite" )
+$( has OPT dep && echo "@@ _ps_tpl dep_ready" && echo "kubectl -n $NS edit deploy $DEP        # remove hostNetwork + privileged (restricted also needs: allowPrivilegeEscalation: false, runAsNonRoot: true, runAsUser: 10001, capabilities.drop: [ALL], seccompProfile.type: RuntimeDefault)" )
 $( [[ $MODE == aud ]] && cat <<INNER
+@@ _ps_txt _ps_ns3
 kubectl label --dry-run=server --overwrite ns $NS3 pod-security.kubernetes.io/enforce=restricted     # nothing is changed
 #  -> Warning: existing pods in namespace "$NS3" violate the new PodSecurity enforce level "restricted:latest"
 #  -> Warning: $BAD_A ...   Warning: $BAD_B ...
 printf '%s\n' $BAD_A $BAD_B | sort > $W/violating.txt
 INNER
 )
-$( [[ $MODE == rep ]] && echo "kubectl -n $NS3 delete pod $BAD_A --force && kubectl -n $NS3 apply -f <compliant pod yaml>     # a pod's securityContext cannot be edited in place" )
+$( [[ $MODE == rep ]] && echo "@@ _ps_fixed _ps_nolabel _ps_others" && echo "kubectl -n $NS3 delete pod $BAD_A --force && kubectl -n $NS3 apply -f <compliant pod yaml>     # a pod's securityContext cannot be edited in place" )
 EOF
 }

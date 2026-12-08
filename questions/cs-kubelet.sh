@@ -64,13 +64,21 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ _kc_before
 kube-bench run --targets node --check 4.2.1,4.2.2,4.2.4 | tee $W/before.txt     # broken here: $FAULTS
+@@ *
 vim $KCFG
+@@ _kc_anon
   authentication: {anonymous: {enabled: false}, webhook: {enabled: true}}
+@@ _kc_authz
   authorization: {mode: Webhook}
+@@ _kc_ro
   readOnlyPort: 0
+@@ _kc_anon _kc_authz _kc_ro _kc_ready
 systemctl restart kubelet
+@@ _kc_after
 kube-bench run --targets node --check 4.2.1,4.2.2,4.2.4 | tee $W/after.txt
+@@ _kc_ready
 kubectl get nodes
 EOF
 }

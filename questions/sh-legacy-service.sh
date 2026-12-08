@@ -94,13 +94,20 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 ss -ltnp | grep -E ':($PORT|$PORT2) '        # pid of the python3 process on :$PORT
 systemctl status <pid>                        # -> $UNIT   (or: systemctl list-units 'cks-*')
+@@ _sv_exe
 readlink -f /proc/<pid>/exe > $W/exe.txt      # resolve BEFORE stopping it (e.g. /usr/bin/python3.x, not /usr/bin/python3)  [exe: $(has REQ exe && echo yes || echo no)]
+@@ _sv_dir
 tr '\0' ' ' < /proc/<pid>/cmdline             # shows --directory $W/pub                                                   [dir: $(has REQ dir && echo yes || echo no)]
+@@ _sv_txt
 echo $UNIT > $W/unit.txt                      # [unit: $(has REQ unit && echo yes || echo no)]
+@@ _sv_port _sv_unit
 systemctl disable --now $UNIT && rm /etc/systemd/system/$UNIT && systemctl daemon-reload
+@@ _sv_bind _sv_other
 # bind: $(has REQ bind && echo yes || echo no) -> add '--bind 127.0.0.1' to ExecStart of $UNIT2, systemctl daemon-reload && systemctl restart $UNIT2
+@@ _sv_port _sv_other
 ss -ltn | grep :$PORT     # empty;  :$PORT2 must still be there
 EOF
 }

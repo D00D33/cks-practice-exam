@@ -66,7 +66,9 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 mkdir -p /etc/kubernetes/audit $LOGDIR
+@@ _au_order _au_secret _au_dep _au_proxy _au_none _au_stage
 cat > $POLICY <<YAML
 apiVersion: audit.k8s.io/v1
 kind: Policy
@@ -81,18 +83,25 @@ rules:
   resources: [{group: "", resources: ["secrets"]}]
 - level: None
 YAML
+@@ _au_flag
 # $APISERVER
 #   command:
 #   - --audit-policy-file=$POLICY
 #   - --audit-log-path=$LOGFILE
+@@ _au_ret
+# $APISERVER
+#   command:
 #   - --audit-log-maxage=$AGE
 #   - --audit-log-maxbackup=$BACKUP
+@@ _au_mount api_ready
+# $APISERVER
 #   volumeMounts:
 #   - {name: audit-policy, mountPath: $POLICY, readOnly: true}
 #   - {name: audit-log, mountPath: $LOGDIR}
 #   volumes:
 #   - {name: audit-policy, hostPath: {path: $POLICY, type: File}}
 #   - {name: audit-log, hostPath: {path: $LOGDIR, type: DirectoryOrCreate}}
+@@ api_ready
 tail -f $LOGFILE | jq .      # after the API server restarts
 EOF
 }

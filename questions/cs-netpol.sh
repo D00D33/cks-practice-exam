@@ -125,14 +125,18 @@ q_check() {
 q_solution() {
   cat <<EOF
 This run: leftover=$LEFT, extra policies [$REQ]
+@@ _np_old
 kubectl -n $NS get netpol        # delete every leftover allow-all policy (temporary-open / temporary-egress)
 kubectl -n $NS delete netpol temporary-open temporary-egress --ignore-not-found
+@@ _np_old _np_deny
 kubectl apply -f - <<YAML
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: default-deny, namespace: $NS}
 spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
----
+YAML
+@@ _np_dns
+kubectl apply -f - <<YAML
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata: {name: allow-dns, namespace: $NS}
@@ -145,6 +149,7 @@ spec:
 YAML
 EOF
   has REQ in2 && cat <<EOF
+@@ _np_in
 # in2
 kubectl apply -f - <<YAML
 apiVersion: networking.k8s.io/v1
@@ -159,6 +164,7 @@ spec:
 YAML
 EOF
   has REQ in3 && cat <<EOF
+@@ _np_in
 # in3
 kubectl apply -f - <<YAML
 apiVersion: networking.k8s.io/v1
@@ -173,6 +179,7 @@ spec:
 YAML
 EOF
   has REQ eg1 && cat <<EOF
+@@ _np_eg
 # eg1
 kubectl apply -f - <<YAML
 apiVersion: networking.k8s.io/v1
@@ -187,6 +194,7 @@ spec:
 YAML
 EOF
   has REQ eg2 && cat <<EOF
+@@ _np_eg
 # eg2
 kubectl apply -f - <<YAML
 apiVersion: networking.k8s.io/v1
@@ -201,6 +209,7 @@ spec:
 YAML
 EOF
   has REQ ext && cat <<EOF
+@@ _np_ext
 # ext   (a namespaceSelector alone matches ALL pods of those namespaces; adding a podSelector in the same list item would AND them)
 kubectl apply -f - <<YAML
 apiVersion: networking.k8s.io/v1

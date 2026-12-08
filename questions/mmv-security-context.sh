@@ -108,20 +108,57 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 # Requirements this run: $REQ   (web port $WEBPORT)
 kubectl -n $NS edit deploy $DEP
+# only apply the lines for the requirements listed above. Remove privileged: true from both when 'priv' is asked.
+@@ _sx_sec
   spec.template.spec:
     securityContext: {seccompProfile: {type: RuntimeDefault}}      # sec
+@@ _sx_nosa
+  spec.template.spec:
     automountServiceAccountToken: false                             # nosa
+@@ _sx_user
+  spec.template.spec:
+    containers:
+    - name: app
+      securityContext: {runAsUser: $UID_, runAsNonRoot: true}
+    - name: web
+      securityContext: {runAsUser: $UID_, runAsNonRoot: true}
+@@ _sx_priv
+  spec.template.spec:
+    containers:
+    - name: app
+      securityContext: {allowPrivilegeEscalation: false}
+    - name: web
+      securityContext: {allowPrivilegeEscalation: false}
+@@ _sx_ro
+  spec.template.spec:
+    containers:
+    - name: app
+      securityContext: {readOnlyRootFilesystem: true}   # needs the tmp emptyDir (see _sx_tmp)
+    - name: web
+      securityContext: {readOnlyRootFilesystem: true}
+# "web" serves /tmp read-only, that is fine.
+@@ _sx_tmp
+  spec.template.spec:
     volumes: [{name: tmp, emptyDir: {}}]                            # ro: app needs a writable /tmp
     containers:
     - name: app
       volumeMounts: [{name: tmp, mountPath: /tmp}]
-      securityContext: {runAsUser: $UID_, runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+@@ _sx_capapp
+  spec.template.spec:
+    containers:
+    - name: app
+      securityContext: {capabilities: {drop: ["ALL"]}}
+@@ _sx_capweb
+  spec.template.spec:
+    containers:
     - name: web
-      securityContext: {runAsUser: $UID_, runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"], add: ["NET_BIND_SERVICE"]}}   # add only for port 80
-# only apply the lines for the requirements listed above. Remove privileged: true from both when 'priv' is asked.
-# "web" serves /tmp read-only, that is fine.
+      securityContext: {capabilities: {drop: ["ALL"], add: ["NET_BIND_SERVICE"]}}   # add only for port 80
+@@ _sx_ready
 kubectl -n $NS rollout status deploy/$DEP
+@@ _sx_other
+# do not touch $OTHER
 EOF
 }

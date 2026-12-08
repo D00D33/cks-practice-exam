@@ -126,18 +126,23 @@ q_check() {
 q_solution() {
   local r
   cat <<EOF
+@@ _aa_ok _aa_blocked
 apparmor_parser -Q $W/$PROF        # shows the problem; this run: $ERR
 #   comma = a rule lacks its trailing comma | brace = the closing } is missing
 #   include = typo in '#include <abstractions/...>' | name = profile is named ${PROF}_v2 instead of $PROF
-vim $W/$PROF && apparmor_parser -r $W/$PROF && aa-status | grep $PROF
+vim $W/$PROF
 # rules required this run:
 EOF
   for r in $REQ; do echo "#   $(_rule "$r"),"; done
   cat <<EOF
+@@ _aa_loaded
+apparmor_parser -r $W/$PROF && aa-status | grep $PROF
+@@ _aa_applied _aa_running
 # workload ($WL): pod/deployment on node $(NODE_NAME), container securityContext:
 #   appArmorProfile: {type: Localhost, localhostProfile: $PROF}      # k8s >= 1.30
 # older clusters: annotation container.apparmor.security.beta.kubernetes.io/<container>: localhost/$PROF
 # (for a Deployment put it in spec.template; label app=$POD / app=$POD-free)
+@@ _aa_free
 # the -free workload has no AppArmor setting at all
 EOF
 }

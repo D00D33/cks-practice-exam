@@ -93,13 +93,21 @@ q_solution() {
   cat <<EOF
 cp $APISERVER /root/apiserver.bak       # outside the manifests dir!
 vim $APISERVER   # under spec.containers[0].command:
+@@ _ap_nr
     - --enable-admission-plugins=NodeRestriction
+@@ _ap_prof
     - --profiling=false
+@@ _ap_tls
     - --tls-min-version=$TLSMIN
+@@ _ap_sal
     # and remove "- --service-account-lookup=false"
+@@ _ap_live _ap_rest api_ready
 watch crictl ps | grep kube-apiserver     # static pod is recreated
+@@ _ap_info
 grep -E '$(echo $INFO | tr ' ' '|')' $APISERVER
+@@ _ap_cid
 crictl ps --name kube-apiserver --state running -q --no-trunc    # only if step 4 is in your task
+@@ *
 # broken in this exam: $ITEMS (the others were already correct - do not "fix" them into something else)
 # info flags this exam: $INFO ; evidence step: $EVID
 EOF

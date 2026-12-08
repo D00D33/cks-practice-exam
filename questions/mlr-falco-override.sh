@@ -78,6 +78,7 @@ q_check() {
 q_solution() {
   cat <<EOF
 # this run: customised rule = "$TR", disabled rule = "$DIS", requirements: $REQ
+@@ _prio _out _exc _valid
 cat > /etc/falco/rules.d/cks-$TAG.yaml <<YAML
 - rule: $TR
   exceptions:                     # only if 'exn' applies
@@ -92,20 +93,28 @@ cat > /etc/falco/rules.d/cks-$TAG.yaml <<YAML
     exceptions: append
     output: append
     priority: replace
-
+YAML
+@@ _dis _valid
+cat >> /etc/falco/rules.d/cks-$TAG.yaml <<YAML
 - rule: $DIS                      # only if 'dis' applies
   enabled: false
   override:
     enabled: replace
 YAML
+@@ _json
 cat > /etc/falco/config.d/cks-$TAG.yaml <<YAML      # only the parts for 'json' / 'file'
 json_output: $JSONOUT
+YAML
+@@ _file
+cat >> /etc/falco/config.d/cks-$TAG.yaml <<YAML      # only the parts for 'json' / 'file'
 file_output:
   enabled: true
   keep_alive: false
   filename: $LOG
 YAML
+@@ _valid
 falco -V /etc/falco/falco_rules.yaml -V /etc/falco/rules.d/cks-$TAG.yaml
+@@ _prio _out _exc _dis _valid
 # keep ONLY the override keys for the fields you set (override: lists exactly the keys present in the rule).
 # older Falco (< 0.38) uses "append: true" instead of the "override:" block and needs the full
 # condition for a replacement; "falco --version" tells you which syntax your node understands.

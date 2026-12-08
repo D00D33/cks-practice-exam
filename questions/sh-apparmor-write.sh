@@ -116,6 +116,7 @@ q_check() {
 q_solution() {
   local r
   cat <<EOF
+@@ _blocked _still
 cat > /etc/apparmor.d/$PROF <<'PROFILE'
 #include <tunables/global>
 profile $PROF flags=(attach_disconnected) {
@@ -131,17 +132,21 @@ PROFILE
 EOF
   if [[ $FLV == complain ]]; then
     cat <<EOF
+@@ _mode _all_open
 # $PROF2 (complain): same file, name changed, flags=(attach_disconnected,complain)
 sed 's/flags=(attach_disconnected)/flags=(attach_disconnected,complain)/; s/profile $PROF /profile $PROF2 /' /etc/apparmor.d/$PROF > /etc/apparmor.d/$PROF2
 EOF
   else
     cat <<EOF
+@@ _mode _blocked _rest_open
 # $PROF2 (enforce): same boilerplate but ONLY this rule: $(_rule "$(_first)"),
 EOF
   fi
   cat <<EOF
+@@ _mode
 apparmor_parser -r /etc/apparmor.d/$PROF /etc/apparmor.d/$PROF2
 grep -E '$PROF' /sys/kernel/security/apparmor/profiles      # (enforce) / (complain)
+@@ _p1 _p2
 kubectl -n $NS apply -f - <<YAML
 apiVersion: v1
 kind: Pod

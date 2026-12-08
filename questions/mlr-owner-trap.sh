@@ -167,13 +167,23 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 # this run: $KINDS
+@@ _clean _gone
 kubectl -n $NS delete pod $BARE                       # bare pod: nothing recreates it
+@@ _clean _dep
 kubectl -n $NS scale deploy $DEP --replicas=0        # TRAP: deleting the pods only makes the ReplicaSet recreate them
+@@ _clean _sts
 kubectl -n $NS scale sts $STS --replicas=0           # same for the StatefulSet
+@@ _clean _ds
 kubectl -n $NS patch ds $DS -p '{"spec":{"template":{"spec":{"nodeSelector":{"cks/none":"true"}}}}}'   # TRAP: a DaemonSet has no replicas to scale
+@@ _clean _cj _no_jobs
 kubectl -n $NS patch cronjob $CJ -p '{"spec":{"suspend":true}}'   # TRAP: otherwise a new hostPath pod appears every minute
+@@ _clean _job _no_jobs
 kubectl -n $NS delete job --all                       # the Job(s) already started (first-$TAG from the CronJob and/or $JOB); $SAFE1/$SAFE2 are not Jobs
+@@ _clean
 kubectl -n $NS get pods -o json | jq -r '.items[] | select(any(.spec.containers[]; .securityContext.privileged==true) or any(.spec.volumes[]?; .hostPath)) | .metadata.name'
+@@ _safe1 _safe2
+# $SAFE1 and $SAFE2 are not in the list above: do not delete, scale or edit them
 EOF
 }

@@ -94,11 +94,15 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 head $SECCOMP_DIR/*.json                              # $FA=LOG  $FB=ERRNO  $FC=ALLOW
-$( has REQ blk && echo "echo $FB > $W/blocked.txt" )
-$( has REQ pod && echo "# Pod $POD: spec.nodeName: $(NODE_NAME), securityContext.seccompProfile: {type: Localhost, localhostProfile: profiles/$(_file "$ROLEP")}" )
-$( has REQ dep && echo "kubectl -n $NS patch deploy $DEP --type=json -p '[{\"op\":\"replace\",\"path\":\"/spec/template/spec/securityContext/seccompProfile/localhostProfile\",\"value\":\"profiles/$(_file "$ROLED")\"}]'" )
+@@ _unused
+# never reference $FB in any Pod or Deployment of $NS
+$( has REQ blk && echo "@@ _blocked" && echo "echo $FB > $W/blocked.txt" )
+$( has REQ pod && echo "@@ _p_use" && echo "# Pod $POD: spec.nodeName: $(NODE_NAME), securityContext.seccompProfile: {type: Localhost, localhostProfile: profiles/$(_file "$ROLEP")}" )
+$( has REQ dep && echo "@@ _d_fix _d_pods_node" && echo "kubectl -n $NS patch deploy $DEP --type=json -p '[{\"op\":\"replace\",\"path\":\"/spec/template/spec/securityContext/seccompProfile/localhostProfile\",\"value\":\"profiles/$(_file "$ROLED")\"}]'" )
 $( has REQ new && cat <<INNER
+@@ _new_json _p3_prof _p3_beh
 cat > $SECCOMP_DIR/$PNEW <<JSON
 {"defaultAction": "SCMP_ACT_ALLOW",
  "syscalls": [{"names": ["$SYS"], "action": "SCMP_ACT_ERRNO"}]}
@@ -107,6 +111,7 @@ JSON
 kubectl -n $NS exec $POD3 -- $CMD        # Operation not permitted
 INNER
 )
+@@ *
 # localhostProfile is relative to the kubelet seccomp root: profiles/<file>. This run: $REQ
 EOF
 }

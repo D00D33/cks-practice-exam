@@ -133,18 +133,36 @@ q_check() {
 
 q_solution() {
   cat <<EOF
+@@ *
 trivy config $W                 # lists DS/KSV findings; this exam asks only for the defects below
 Defects present in this run: $REQ
+@@ _df_from
 Dockerfile:
   FROM $BASE:$(_pin)                            # no :latest
+@@ _df_env
+Dockerfile:
   # no ENV $VAR - inject credentials at runtime with a Secret
+@@ _df_add _df_keep _keep
+Dockerfile:
   COPY app-$TAG.tar.gz /app/                   # not ADD <url>
+@@ _df_chmod _df_exp
+Dockerfile:
   # no chmod 777, no EXPOSE 22
+@@ _df_user
+Dockerfile:
   RUN useradd -u 10001 app
   USER 10001
+@@ _di
 .dockerignore:   .git  $DIS   (one per line)
-deployment.yaml: image: registry.example.com/app:$VER ; remove hostPID, volumes and volumeMounts ;
+@@ _y_tag _y_keep
+deployment.yaml: image: registry.example.com/app:$VER
+@@ _y_host
+deployment.yaml: remove hostPID, volumes and volumeMounts
+@@ _y_priv _y_ro _y_caps
+deployment.yaml:
   securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
+@@ _y_lim
+deployment.yaml:
   resources: {limits: {cpu: 500m, memory: 256Mi}}
 EOF
 }

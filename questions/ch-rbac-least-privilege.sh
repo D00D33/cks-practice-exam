@@ -120,17 +120,26 @@ q_check() {
 q_solution() {
   cat <<EOF
 This run: $S1 needs [$S1R], $S2 needs [$S2R], $S3 needs [$S3R]. Only create what applies.
+@@ _gone_rb
 kubectl -n $NS delete rolebinding $RB1 $RB2
+@@ _gone_crb
 kubectl delete clusterrolebinding $CRB
+@@ _s1_grant _s1_tight
 # S1 (readres): kubectl -n $NS create role r1 --verb=get,list,watch --resource=$RES1 ; rolebinding r1 -> $S1
 # S1 (podlogs): kubectl -n $NS create role r1-logs --verb=get --resource=pods/log ; rolebinding -> $S1   (pods/log is its own resource: 'pods' does not include it)
+@@ _s2_cfg _s2_tight
 # S2 (cfgw):    kubectl -n $NS create role r2-cm --verb=get,list,create,update,patch --resource=configmaps
+@@ _s2_sec _s2_tight
 # S2 (secone):  kubectl -n $NS create role r2-secret --verb=get --resource=secrets --resource-name=$SECNAME    # resourceNames cannot restrict list
+@@ _s2_scale _s2_tight
 # S2 (scale):   kubectl -n $NS create role r2-scale --verb=get,list --resource=deployments ; plus a rule get,update,patch on deployments/scale
 #               (do NOT give patch on 'deployments': deployments/scale is a different resource)
+@@ _s2_cfg _s2_sec _s2_scale _s2_tight
 #               each role: kubectl -n $NS create rolebinding <name> --role=<name> --serviceaccount=$NS:$S2
+@@ _s3_nodes _s3_pvs _s3_tight
 # S3 (nodes / pvs): kubectl create clusterrole r3 --verb=get,list --resource=nodes,persistentvolumes     # only the ones asked for
 kubectl create clusterrolebinding r3-$TAG --clusterrole=r3 --serviceaccount=$NS:$S3
+@@ _s2_sec _s2_tight
 kubectl auth can-i get secret/$SECNAME -n $NS --as=system:serviceaccount:$NS:$S2     # yes only if secone applies
 kubectl auth can-i list secrets -n $NS --as=system:serviceaccount:$NS:$S2           # no
 EOF
