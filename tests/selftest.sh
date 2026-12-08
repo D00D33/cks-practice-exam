@@ -141,6 +141,7 @@ DESC="second start refused"; t bash -c "! '$EX' start >/dev/null 2>&1"
 out=$("$EX" submit --yes 2>&1); rc=$?
 DESC="submit exits 0 and prints a score"; t grep -q '^Score: ' <<< "$out"
 rep=$(ls "$CKS_HOME"/reports/report-*.md 2>/dev/null | head -1)
+DESC="jq -e on empty input fails (old-jq guard)"; t bash -c "source '$ROOT/lib/common.sh'; ! { printf '' | jq -e '.a == 1'; }"
 DESC="untouched exam scores 0 (no credit for vacuous/guard checks)"; t grep -qE '^Score: 0(\.0)? / ' <<< "$out"
 DESC="report file written"; t test -s "$rep"
 DESC="report has solutions + study plan"; t bash -c "grep -q '## What to study next' '$rep' && grep -q '<summary>Solution' '$rep' && grep -q '## By domain' '$rep'"

@@ -39,6 +39,17 @@ declare -A DOMAIN_LINK=(
 # ---- kubectl wrapper (never hang the exam on a dead API server) ----
 k() { kubectl --request-timeout=20s "$@"; }
 
+# jq <= 1.6 (Ubuntu 22.04) exits 0 for `jq -e` on EMPTY input, so "kubectl get <missing> | jq -e ..."
+# passed vacuously. Make -e on empty stdin fail like jq 1.7 does (all graders pipe into jq -e).
+jq() {
+  local a e=0; for a in "$@"; do [[ $a == -e || $a == --exit-status || $a =~ ^-[a-zA-Z]*e[a-zA-Z]*$ ]] && e=1; done
+  if ((e)); then
+    local in; in=$(cat); [[ -n $in ]] || return 4
+    command jq "$@" <<< "$in"
+  else command jq "$@"; fi
+}
+export -f jq
+
 # ---- seeded randomisation (RANDOM is seeded per question by the runner) ----
 # pick VAR a b c      -> VAR = random element
 # rint VAR MIN MAX    -> VAR = random integer in [MIN,MAX]
