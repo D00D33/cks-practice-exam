@@ -1,0 +1,154 @@
+#!/usr/bin/env bash
+# Offline self-test: no cluster needed. Needs bash 4.3+, jq, openssl.
+#   tests/selftest.sh
+set -u
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+export ROOT=$(cd "$HERE/.." && pwd)
+export CKS_TEST=1 CKS_ASSUME_AVAILABLE=1 CKS_FAST=1
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+export CKS_HOME=$T/home CKS_WORK=$T/work
+mkdir -p "$CKS_WORK"
+fails=0
+ok()   { printf '  ok    %s\n' "$1"; }
+bad()  { printf '  FAIL  %s\n' "$1"; fails=$((fails + 1)); }
+t()    { if "$@"; then ok "$DESC"; else bad "$DESC"; fi; }
+for c in jq openssl; do command -v $c >/dev/null || { echo "missing $c"; exit 2; }; done
+
+echo "== syntax"
+for f in "$ROOT"/bin/cks-exam "$ROOT"/lib/*.sh "$ROOT"/questions/*.sh "$ROOT"/install.sh; do
+  bash -n "$f" 2>/dev/null && : || bad "bash -n $f"
+done
+ok "bash -n on all scripts"
+
+echo "== every question: metadata, params, task and solution render for 20 seeds (set -u)"
+qtest() {
+  (
+    set -u; source "$ROOT/lib/common.sh"; source "$ROOT/questions/$1.sh"
+    for v in TITLE DOMAIN POINTS; do [[ -n ${!v:-} ]] || { echo "$1: $v unset"; exit 1; }; done
+    [[ ${DOMAIN} =~ ^(CS|CH|SH|MMV|SC|MLR)$ ]] || { echo "$1: bad DOMAIN"; exit 1; }
+    ((${#PARAMS[@]} > 0 && ${#STUDY[@]} > 0)) || { echo "$1: PARAMS/STUDY empty"; exit 1; }
+    for f in q_params q_setup q_task q_check q_solution; do declare -F $f >/dev/null || { echo "$1: missing $f"; exit 1; }; done
+    for seed in $(seq 1 20); do
+      RANDOM=$seed; q_params
+      W=$CKS_WORK/${TAG:-x}
+      for p in "${PARAMS[@]}"; do [[ -n ${!p:-} ]] || { echo "$1 seed $seed: param $p empty"; exit 1; }; done
+      a=$(q_task; q_solution) || exit 1
+      [[ -n $a ]] || { echo "$1: empty task"; exit 1; }
+      RANDOM=$seed; sigA=$(for p in "${PARAMS[@]}"; do echo "${!p}"; done)
+      q_params; sigB=$(for p in "${PARAMS[@]}"; do echo "${!p}"; done)
+      [[ $sigA == "$sigB" ]] || { echo "$1: params not deterministic per seed"; exit 1; }
+    done
+    # randomisation actually varies
+    declare -A seen=(); for seed in $(seq 1 20); do RANDOM=$seed; q_params; s=""; for p in "${PARAMS[@]}"; do [[ $p == TAG ]] && continue; s+="${!p}|"; done; seen[$s]=1; done
+    ((${#seen[@]} >= 4)) || { echo "$1: only ${#seen[@]} distinct variants in 20 seeds"; exit 1; }
+  )
+}
+n=0
+for f in "$ROOT"/questions/*.sh; do
+  id=$(basename "$f" .sh); n=$((n + 1))
+  out=$(qtest "$id" 2>&1) && ok "$id" || { bad "$id"; echo "$out" | sed 's/^/        /'; }
+done
+DESC="bank has >= 24 questions ($n)"; t test "$n" -ge 24
+
+echo "== selection"
+source "$ROOT/bin/cks-exam"
+select_questions 1234; A=("${SELECTED[@]}")
+select_questions 1234; B=("${SELECTED[@]}")
+select_questions 4321; C=("${SELECTED[@]}")
+DESC="17 questions picked"; t test ${#A[@]} -eq 17
+DESC="no duplicates"; t test "$(printf '%s\n' "${A[@]}" | sort -u | wc -l)" -eq 17
+DESC="same seed -> same exam"; t test "${A[*]}" == "${B[*]}"
+DESC="different seed -> different exam"; t test "${A[*]}" != "${C[*]}"
+declare -A cnt=(); for id in "${A[@]}"; do d=$(qinfo "$id" domain); cnt[$d]=$(( ${cnt[$d]:-0} + 1 )); done
+DESC="domain quotas 2/3/3/3/3/3"; t test "${cnt[CS]}${cnt[CH]}${cnt[SH]}${cnt[MMV]}${cnt[SC]}${cnt[MLR]}" == 233333
+declare -A union=(); for s in $(seq 1 20); do select_questions $s; for id in "${SELECTED[@]}"; do union[$id]=1; done; done
+DESC="30 seeds cover the whole bank (${#union[@]}/$n)"; t test ${#union[@]} -eq "$n"
+
+echo "== grading logic on the questions that run offline"
+score() { awk -F'|' '{t+=$1; if ($2=="P") e+=$1} END{print e+0, t+0}' "$RESULT_FILE"; }
+offline() { # offline ID  setup_cmd  solve_cmd
+  local id=$1 seed=$2
+  ( source "$ROOT/lib/common.sh"; source "$ROOT/questions/$id.sh"
+    RANDOM=$seed; q_params; W=$CKS_WORK/$TAG; RESULT_FILE=$T/res-$id; STATE=$T/st
+    # the Windows/MSYS test volume has no POSIX modes: report 444 as 555 so the mode check can be exercised
+    [[ $(uname -o) == Msys ]] && stat() { command stat "$@" | sed 's/^444$/555/'; }
+    q_setup >/dev/null 2>&1
+    : > "$RESULT_FILE"; q_check; read -r e t < <(score)
+    ((e < t)) || { echo "$id: untouched state already scores $e/$t"; exit 1; }
+    solve_$id
+    : > "$RESULT_FILE"; q_check; read -r e t < <(score)
+    ((e == t)) || { echo "$id: solved state scores $e/$t"; cat "$RESULT_FILE"; exit 1; }
+  )
+}
+solve_cs-verify-binaries() {
+  local g=N$GOOD i n; g=${!g}
+  for i in 1 2 3 4; do n=N$i; [[ ${!n} != "$g" ]] && rm -f "$W/v1.$VER1/${!n}"; done
+  mkdir -p "$W/verified"; mv "$W/v1.$VER1/$g" "$W/verified/"; chmod 0555 "$W/verified/$g"
+  echo "$g" > "$W/genuine.txt"; rm -rf "$W/v1.$VER2" "$W/v1.$VER2.sha512"
+}
+solve_mlr-audit-log-analysis() {
+  # recompute every answer from the log with jq, independently of the generator's parameters
+  cd "$W" || return 1; local f=audit.log   # relative path: native jq.exe cannot read MSYS /tmp paths
+  [[ $(wc -l < "$f") -gt 300 ]] || { echo "log too short"; return 1; }
+  [[ -z $(grep -c '^$' "$f" | grep -v '^0$') ]] || { echo "blank lines in log"; return 1; }
+  { jq -r 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="'$SECRET'" and .objectRef.namespace=="'$NS'") | .user.username' "$f"
+    jq -r 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="'$SECRET'" and .objectRef.namespace=="'$NS'") | .sourceIPs[0]' "$f"
+    jq -r 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="'$SECRET'" and .objectRef.namespace=="'$NS'") | .requestReceivedTimestamp' "$f"
+    jq -s '[.[] | select(.user.username=="'$EVE'" and .responseStatus.code==403)] | length' "$f"
+    jq -rs 'group_by(.user.username) | map({u: .[0].user.username, n: length}) | sort_by(-.n) | .[0].u' "$f"
+    jq -rs '[.[] | select(.user.username=="'$EVE'" and .verb=="create" and .objectRef.resource=="pods") | .objectRef.namespace] | unique | join(",")' "$f"
+  } | tr -d '\r' > "$W/answers.txt"
+  [[ $(wc -l < "$W/answers.txt") == 6 ]] || { echo "jq produced $(wc -l < "$W/answers.txt") answers"; return 1; }
+}
+solve_sc-static-analysis() {
+  sed -i -e "s/^FROM .*/FROM $BASE:22.04/" -e "/^ENV /d" -e "s#^ADD https.*#COPY app.tar.gz /app/#" -e "s/^USER root/USER 10001/" "$W/Dockerfile"
+  printf '.git\n.env\n*.pem\n' > "$W/.dockerignore"
+  cat > "$W/deployment.yaml" <<YAML
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: app-$TAG}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: app-$TAG}}
+  template:
+    metadata: {labels: {app: app-$TAG}}
+    spec:
+      containers:
+      - name: app
+        image: registry.example.com/app:1.4.2
+        resources: {limits: {cpu: 500m, memory: 256Mi}}
+        securityContext: {privileged: false, allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true}
+YAML
+}
+for s in 7 99 2024; do
+  for id in cs-verify-binaries mlr-audit-log-analysis sc-static-analysis; do
+    out=$(offline "$id" "$s" 2>&1) && ok "$id seed $s: fails untouched, passes solved" || { bad "$id seed $s"; echo "$out" | sed 's/^/        /'; }
+  done
+done
+
+echo "== full exam flow against a stub kubectl (start -> list -> q -> submit -> reset)"
+mkdir -p "$T/bin"; printf '#!/bin/sh\nexit 0\n' > "$T/bin/kubectl"; chmod +x "$T/bin/kubectl"
+unset CKS_ASSUME_AVAILABLE
+export PATH=$T/bin:$PATH
+EX=$ROOT/bin/cks-exam
+out=$("$EX" start --seed 5 2>&1); rc=$?
+DESC="start exits 0 (rc=$rc)"; t test $rc -eq 0
+DESC="start prints question 1"; t grep -q 'Question 1/' <<< "$out"
+DESC="list shows 17 questions"; t test "$("$EX" list | grep -cE '^ *[0-9]+\.')" -eq 17
+DESC="q 17 renders"; t grep -q 'Question 17/17' <<< "$("$EX" q 17)"
+DESC="solutions locked during exam"; t bash -c "! '$EX' solution 1 >/dev/null 2>&1"
+DESC="second start refused"; t bash -c "! '$EX' start >/dev/null 2>&1"
+out=$("$EX" submit --yes 2>&1); rc=$?
+DESC="submit exits 0 and prints a score"; t grep -q '^Score: ' <<< "$out"
+rep=$(ls "$CKS_HOME"/reports/report-*.md 2>/dev/null | head -1)
+DESC="report file written"; t test -s "$rep"
+DESC="report has solutions + study plan"; t bash -c "grep -q '## What to study next' '$rep' && grep -q '<summary>Solution' '$rep' && grep -q '## By domain' '$rep'"
+DESC="solutions unlocked after submit"; t bash -c "'$EX' solution 1 | grep -q 'Solution 1'"
+"$EX" reset >/dev/null 2>&1
+DESC="reset removes state"; t test ! -d "$CKS_HOME/state"
+DESC="same seed reproduces the same exam"; "$EX" start --seed 5 >/dev/null 2>&1; l1=$("$EX" list | tail -n +2 | sed 's/^ *[0-9]*\. //'); "$EX" reset >/dev/null 2>&1
+"$EX" start --seed 5 >/dev/null 2>&1; l2=$("$EX" list | tail -n +2 | sed 's/^ *[0-9]*\. //'); "$EX" reset >/dev/null 2>&1; t test "$l1" == "$l2"
+
+echo
+if ((fails)); then echo "$fails FAILED"; exit 1; fi
+echo "all passed"

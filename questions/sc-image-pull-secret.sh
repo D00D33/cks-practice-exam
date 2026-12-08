@@ -1,0 +1,66 @@
+# shellcheck shell=bash
+TITLE="Private registry: pull secrets, digest pinning and a leftover credential"
+DOMAIN=SC
+POINTS=9
+PARAMS=(TAG NS NS2 SA SEC REG USER_ PASS DEP VT OLDUSER)
+STUDY=("Pull an image from a private registry|https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/" "ImagePullSecrets on a ServiceAccount|https://kubernetes.io/docs/tasks/configure-pod-container/configure-service-account/#add-imagepullsecrets-to-a-service-account" "Images by digest|https://kubernetes.io/docs/concepts/containers/images/#image-names")
+
+q_params() {
+  hex TAG 4; pick NS billing apps edge; NS=$NS-$TAG; NS2=jobs-$TAG; pick SA runner deployer puller
+  pick SEC regcred corp-registry private-pull; pick REG registry.corp.local:5000 images.company.io harbor.internal
+  pick USER_ ci-bot svc-pull robot; hex PASS 10; pick DEP app service api; pick VT 1.2 1.3 1.4; pick OLDUSER legacy-ops former-admin old-svc
+}
+
+q_setup() {
+  mkdir -p "$W"; k create ns "$NS"; k create ns "$NS2"; k -n "$NS" create sa "$SA"
+  k -n "$NS" create secret docker-registry old-regcred --docker-server=old.registry.example --docker-username="$OLDUSER" --docker-password="pw-$TAG"
+  local v; : > "$W/digests.txt"
+  for v in 1.0 1.1 1.2 1.3 1.4 1.5; do echo "$v sha256:$(openssl rand -hex 32)" >> "$W/digests.txt"; done
+  k -n "$NS" create deploy "$DEP" --image="$REG/team/$DEP:$VT"
+}
+_digest() { grep "^$VT " "$W/digests.txt" | cut -d' ' -f2; }
+
+q_task() {
+  cat <<EOF
+Namespace: $NS. Deployment "$DEP" runs image $REG/team/$DEP:$VT from a private registry.
+$W/digests.txt lists the published digest of every tag of that image (format: "tag digest").
+
+  1. Create a docker-registry Secret $SEC in $NS for server $REG, username $USER_, password $PASS.
+  2. Add it as imagePullSecret of ServiceAccount $SA (NOT directly in the pod template) and make
+     Deployment $DEP run as $SA.
+  3. Pin the Deployment to the digest of the tag it uses now: image $REG/team/$DEP@sha256:...
+  4. Namespace $NS2 must be able to pull as well: create the same Secret there and attach it
+     to the ServiceAccount "default" of $NS2.
+  5. The namespace $NS holds a leftover pull Secret "old-regcred". Write the USERNAME stored
+     inside it to $W/old-user.txt, then delete that Secret.
+EOF
+}
+
+_cfg() { k -n "$1" get secret "$SEC" -o json | jq -e --arg r "$REG" --arg u "$USER_" --arg p "$PASS" '
+  .type == "kubernetes.io/dockerconfigjson" and (.data[".dockerconfigjson"] | @base64d | fromjson | .auths[$r].username == $u and .auths[$r].password == $p)'; }
+_sa() { k -n "$1" get sa "$2" -o json | jq -e --arg s "$SEC" 'any(.imagePullSecrets[]?; .name == $s)'; }
+_dep() { [[ $(k -n "$NS" get deploy "$DEP" -o jsonpath='{.spec.template.spec.serviceAccountName}') == "$SA" && -z $(k -n "$NS" get deploy "$DEP" -o jsonpath='{.spec.template.spec.imagePullSecrets}') ]]; }
+_pin() { [[ $(k -n "$NS" get deploy "$DEP" -o jsonpath='{.spec.template.spec.containers[0].image}') == "$REG/team/$DEP@$(_digest)" ]]; }
+_old() { [[ $(tr -d '[:space:]' < "$W/old-user.txt") == "$OLDUSER" ]] && ! k -n "$NS" get secret old-regcred; }
+q_check() {
+  chk 1 "Secret $SEC in $NS: dockerconfigjson for $REG with user and password" _cfg "$NS"
+  chk 1 "ServiceAccount $SA lists $SEC in imagePullSecrets" _sa "$NS" "$SA"
+  chk 1 "Deployment $DEP uses $SA, no direct imagePullSecrets" _dep
+  chk 2 "image pinned to the digest of tag $VT from digests.txt" _pin
+  chk 1 "Secret $SEC exists in $NS2 with the same credentials" _cfg "$NS2"
+  chk 1 "$NS2 default ServiceAccount references $SEC" _sa "$NS2" default
+  chk 2 "old-user.txt has the legacy username and old-regcred is deleted" _old
+}
+
+q_solution() {
+  cat <<EOF
+kubectl -n $NS create secret docker-registry $SEC --docker-server=$REG --docker-username=$USER_ --docker-password=$PASS
+kubectl -n $NS patch sa $SA -p '{"imagePullSecrets":[{"name":"$SEC"}]}'
+kubectl -n $NS set serviceaccount deploy/$DEP $SA
+kubectl -n $NS set image deploy/$DEP '*=$REG/team/$DEP@'\$(grep '^$VT ' $W/digests.txt | cut -d' ' -f2)
+kubectl -n $NS2 create secret docker-registry $SEC --docker-server=$REG --docker-username=$USER_ --docker-password=$PASS
+kubectl -n $NS2 patch sa default -p '{"imagePullSecrets":[{"name":"$SEC"}]}'
+kubectl -n $NS get secret old-regcred -o jsonpath='{.data.\.dockerconfigjson}' | base64 -d | jq -r '.auths[].username' > $W/old-user.txt
+kubectl -n $NS delete secret old-regcred
+EOF
+}

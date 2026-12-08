@@ -1,0 +1,310 @@
+#!/usr/bin/env bash
+# cks-exam - randomized, timed, auto-graded CKS practice exam.
+set -u
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+ROOT=$(cd "$(dirname "$SELF")/.." && pwd)
+# shellcheck source=../lib/common.sh
+source "$ROOT/lib/common.sh"
+
+PASS_PCT=67
+DEFAULT_MIN=120
+EXAM_SIZE=17
+DOMAINS=(CS CH SH MMV SC MLR)
+declare -A QUOTA=([CS]=2 [CH]=3 [SH]=3 [MMV]=3 [SC]=3 [MLR]=3)   # sums to 17
+
+die() { echo "error: $*" >&2; exit 1; }
+warn() { echo "warning: $*" >&2; }
+
+# ---------------------------------------------------------------- question loading
+q_unset() {
+  local p
+  for p in "${PARAMS[@]:-}"; do [[ -n $p ]] && unset "$p"; done
+  unset -f q_params q_setup q_task q_check q_solution q_cleanup q_available 2>/dev/null
+  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES
+}
+
+load_q() { # load_q N  -> sources question N and its saved parameters
+  local n=$1 id
+  id=$(sed -n "${n}p" "$STATE/questions")
+  [[ -n $id ]] || die "no question $n (valid: 1-$(wc -l < "$STATE/questions"))"
+  q_unset
+  QID=$id
+  # shellcheck disable=SC1090
+  source "$ROOT/questions/$id.sh"
+  # shellcheck disable=SC1090
+  [[ -f $STATE/q$n.env ]] && source "$STATE/q$n.env"
+  W=$WORK_BASE/${TAG:-none}
+  RESULT_FILE=$STATE/result-$n
+}
+
+qinfo() { # qinfo ID domain|avail  (subshell: does not pollute the runner)
+  ( q_unset; source "$ROOT/questions/$1.sh"
+    case $2 in
+      domain) echo "$DOMAIN" ;;
+      avail) [[ -n ${CKS_ASSUME_AVAILABLE:-} ]] || ! declare -F q_available >/dev/null || q_available ;;
+    esac )
+}
+
+save_params() { # save_params N
+  local p; : > "$STATE/q$1.env"
+  for p in "${PARAMS[@]}"; do printf '%s=%q\n' "$p" "${!p}" >> "$STATE/q$1.env"; done
+}
+
+SELECTED=()
+select_questions() { # select_questions SEED -> fills SELECTED (domain quotas, shuffled order)
+  RANDOM=$1
+  local f id d dom i arr chosen=() leftovers=() skipped=()
+  declare -A pool=()
+  for f in "$ROOT"/questions/*.sh; do
+    id=$(basename "$f" .sh)
+    if ! qinfo "$id" avail >/dev/null 2>&1; then skipped+=("$id"); continue; fi
+    dom=$(qinfo "$id" domain)
+    pool[$dom]+="$id "
+  done
+  for d in "${DOMAINS[@]}"; do
+    read -ra arr <<< "${pool[$d]:-}"
+    shuffle arr
+    for ((i = 0; i < ${#arr[@]}; i++)); do
+      if ((i < QUOTA[$d])); then chosen+=("${arr[i]}"); else leftovers+=("${arr[i]}"); fi
+    done
+  done
+  shuffle leftovers
+  while ((${#chosen[@]} < EXAM_SIZE && ${#leftovers[@]} > 0)); do
+    chosen+=("${leftovers[0]}"); leftovers=("${leftovers[@]:1}")
+  done
+  shuffle chosen
+  SELECTED=("${chosen[@]}")
+  SKIPPED=("${skipped[@]}")
+}
+
+# ---------------------------------------------------------------- helpers
+need_exam() {
+  [[ -f $STATE/exam.env ]] || die "no exam in progress. Run: cks-exam start"
+  # shellcheck disable=SC1091
+  source "$STATE/exam.env"
+}
+fmt() { printf '%02d:%02d:%02d' $(($1 / 3600)) $(($1 % 3600 / 60)) $(($1 % 60)); }
+remaining() { echo $((START_TS + MINUTES * 60 - $(date +%s))); }
+calc() { awk -v a="$1" -v b="$2" -v p="${3:-1}" 'BEGIN{ if (b == 0) print "0.0"; else printf "%.1f", p * a / b }'; }
+
+preflight() {
+  [[ $EUID -eq 0 || -n ${CKS_TEST:-} ]] || die "run as root on the control-plane node (sudo -E cks-exam ...)"
+  [[ -z ${KUBECONFIG:-} && ! -f $HOME/.kube/config && -f /etc/kubernetes/admin.conf ]] && export KUBECONFIG=/etc/kubernetes/admin.conf
+  local t; for t in kubectl jq openssl; do command -v "$t" >/dev/null || die "$t not found - run ./install.sh"; done
+  k get nodes >/dev/null 2>&1 || die "kubectl cannot reach the cluster (KUBECONFIG=${KUBECONFIG:-~/.kube/config})"
+}
+
+# ---------------------------------------------------------------- commands
+cmd_start() {
+  local seed="" minutes=$DEFAULT_MIN practice=0 force=0
+  while (($#)); do
+    case $1 in
+      --seed) seed=${2:?}; shift ;;
+      --minutes) minutes=${2:?}; shift ;;
+      --practice) practice=1 ;;
+      --force) force=1 ;;
+      *) die "unknown option: $1" ;;
+    esac; shift
+  done
+  preflight
+  if [[ -f $STATE/exam.env ]]; then
+    ((force)) || die "an exam is already in progress. 'cks-exam reset' first (or start --force)."
+    cmd_reset
+  fi
+  mkdir -p "$STATE" "$REPORTS" "$WORK_BASE"
+  [[ -n $seed ]] || seed=$(( $(od -An -N2 -tu2 /dev/urandom) % 32767 + 1 ))
+  [[ $seed =~ ^[0-9]+$ ]] || die "--seed must be a number"
+  select_questions "$seed"
+  ((${#SELECTED[@]} == EXAM_SIZE)) || warn "only ${#SELECTED[@]} questions available (wanted $EXAM_SIZE) - run ./install.sh to add tools"
+  ((${#SKIPPED[@]})) && warn "unavailable on this node (missing tools): ${SKIPPED[*]}"
+  printf '%s\n' "${SELECTED[@]}" > "$STATE/questions"
+  { echo "SEED=$seed"; echo "MINUTES=$minutes"; echo "START_TS=$(date +%s)"; echo "PRACTICE=$practice"; echo "SUBMITTED=0"; } > "$STATE/exam.env"
+
+  echo "Preparing the cluster (seed $seed) - this can take a few minutes..."
+  local n=0 id
+  for id in "${SELECTED[@]}"; do
+    n=$((n + 1))
+    load_q "$n"
+    RANDOM=$(( (seed * 31 + n * 977) % 32768 ))
+    q_params
+    W=$WORK_BASE/${TAG:-none}
+    save_params "$n"
+    if ( q_setup ) >> "$STATE/setup.log" 2>&1; then printf '  [%2d/%d] ready\n' "$n" "${#SELECTED[@]}"
+    else printf '  [%2d/%d] setup reported errors (see %s)\n' "$n" "${#SELECTED[@]}" "$STATE/setup.log"; fi
+  done
+  sed -i "s/^START_TS=.*/START_TS=$(date +%s)/" "$STATE/exam.env"
+  cat <<EOF
+
+=== CKS practice exam started: ${#SELECTED[@]} questions, $minutes minutes ===
+  cks-exam list        question overview + time left
+  cks-exam q N         show question N
+  cks-exam time        time remaining
+  cks-exam submit      grade everything and get your report
+Work as root on this node. Nothing is graded until you submit.
+EOF
+  ((practice)) && echo "Practice mode: 'cks-exam check N' and 'cks-exam solution N' are unlocked."
+  cmd_q 1
+}
+
+cmd_list() {
+  need_exam; local n=0 id
+  echo "Time left: $(fmt "$(remaining)")  (seed $SEED)"
+  while read -r id; do
+    n=$((n + 1)); load_q "$n"
+    printf '%2d. [%-3s] %-62s %s pts\n' "$n" "$DOMAIN" "$TITLE" "$POINTS"
+  done < "$STATE/questions"
+}
+
+cmd_q() {
+  need_exam; local n=${1:-}; [[ $n =~ ^[0-9]+$ ]] || die "usage: cks-exam q N"
+  load_q "$n"
+  local left; left=$(remaining)
+  echo "=== Question $n/$(wc -l < "$STATE/questions")  [${DOMAIN_NAME[$DOMAIN]}]  $POINTS points   (time left $(fmt "$left")) ==="
+  echo; q_task; echo
+}
+
+cmd_time() { need_exam; local r; r=$(remaining); if ((r > 0)); then echo "Time left: $(fmt "$r")"; else echo "TIME IS UP ($(fmt $((-r))) over). Submit when ready."; fi; }
+
+grade_question() { # sets Q_EARNED Q_TOTAL Q_SCORE for question already loaded
+  : > "$RESULT_FILE"
+  ( q_check ) > /dev/null 2>&1
+  read -r Q_EARNED Q_TOTAL < <(awk -F'|' '{t+=$1; if ($2=="P") e+=$1} END{printf "%s %s\n", e+0, t+0}' "$RESULT_FILE")
+  Q_SCORE=$(calc "$Q_EARNED" "$Q_TOTAL" "$POINTS")
+}
+
+cmd_check() {
+  need_exam; ((PRACTICE)) || die "'check' is only available in practice mode (start --practice)"
+  load_q "${1:?usage: cks-exam check N}"; grade_question
+  while IFS='|' read -r w r d; do [[ $r == P ]] && echo "  PASS ($w) $d" || echo "  FAIL ($w) $d"; done < "$RESULT_FILE"
+  echo "Score: $Q_SCORE / $POINTS"
+}
+
+cmd_solution() {
+  need_exam
+  ((PRACTICE || SUBMITTED)) || die "solutions unlock after 'cks-exam submit' (or use start --practice)"
+  load_q "${1:?usage: cks-exam solution N}"; echo "=== Solution $1: $TITLE ==="; q_solution
+}
+
+cmd_submit() {
+  need_exam
+  if [[ ${1:-} != --yes ]]; then
+    read -r -p "Grade now? You cannot continue afterwards. [y/N] " a; [[ $a == [yY]* ]] || exit 0
+  fi
+  local total n=0 id left over=0
+  left=$(remaining); ((left < 0)) && over=$((-left))
+  total=$(wc -l < "$STATE/questions")
+  declare -A dom_e=() dom_m=() ; local d
+  for d in "${DOMAINS[@]}"; do dom_e[$d]=0; dom_m[$d]=0; done
+  rm -f "$STATE/body.md"
+  local report; report=$REPORTS/report-$(date +%Y%m%d-%H%M%S)-seed$SEED.md
+  local body="" earned_all=0 max_all=0 weak_study=()
+
+  echo "Grading $total questions..."
+  while read -r id; do
+    n=$((n + 1)); load_q "$n"; grade_question
+    echo "  Q$n $(printf '%5s / %s' "$Q_SCORE" "$POINTS")  $TITLE"
+    dom_e[$DOMAIN]=$(awk -v a="${dom_e[$DOMAIN]}" -v b="$Q_SCORE" 'BEGIN{print a+b}')
+    dom_m[$DOMAIN]=$(awk -v a="${dom_m[$DOMAIN]}" -v b="$POINTS" 'BEGIN{print a+b}')
+    earned_all=$(awk -v a="$earned_all" -v b="$Q_SCORE" 'BEGIN{print a+b}')
+    max_all=$(awk -v a="$max_all" -v b="$POINTS" 'BEGIN{print a+b}')
+    {
+      printf '\n### Q%d. %s  \n**%s / %s pts** - %s\n\n' "$n" "$TITLE" "$Q_SCORE" "$POINTS" "${DOMAIN_NAME[$DOMAIN]}"
+      echo "<details><summary>Task as given</summary>"; echo; echo '```'; q_task; echo '```'; echo; echo "</details>"; echo
+      while IFS='|' read -r w r dsc; do [[ $r == P ]] && echo "- [x] ($w) $dsc" || echo "- [ ] ($w) $dsc"; done < "$RESULT_FILE"
+      echo; echo "<details><summary>Solution</summary>"; echo; echo '```'; q_solution; echo '```'; echo; echo "</details>"
+      if awk -v e="$Q_EARNED" -v t="$Q_TOTAL" 'BEGIN{exit !(e < t)}'; then
+        echo; echo "**Study:**"; local s; for s in "${STUDY[@]}"; do echo "- [${s%%|*}](${s#*|})"; done
+      fi
+    } >> "$STATE/body.md"
+    if awk -v e="$Q_EARNED" -v t="$Q_TOTAL" 'BEGIN{exit !(e < t)}'; then weak_study+=("${STUDY[@]}"); fi
+  done < "$STATE/questions"
+
+  local pct; pct=$(calc "$earned_all" "$max_all" 100)
+  local verdict=FAIL; awk -v p="$pct" -v t="$PASS_PCT" 'BEGIN{exit !(p >= t)}' && verdict=PASS
+  {
+    echo "# CKS practice exam report"; echo
+    echo "- Date: $(date '+%Y-%m-%d %H:%M')  |  Seed: \`$SEED\` (re-run with \`cks-exam start --seed $SEED\` for the same questions)"
+    echo "- Time allowed: ${MINUTES} min$( ((over)) && echo "  |  **submitted $(fmt $over) over time**")"
+    echo "- **Score: $earned_all / $max_all = ${pct}%  ->  $verdict** (pass mark ${PASS_PCT}%)"
+    echo; echo "## By domain"; echo
+    echo "| Domain | Exam weight | Score | % | |"; echo "|---|---|---|---|---|"
+    local p flag; local order=()
+    for d in "${DOMAINS[@]}"; do
+      p=$(calc "${dom_e[$d]}" "${dom_m[$d]}" 100)
+      flag=ok; awk -v p="$p" -v t="$PASS_PCT" 'BEGIN{exit !(p < t)}' && flag="**weak**"
+      [[ ${dom_m[$d]} == 0 ]] && { p="-"; flag="n/a"; }
+      echo "| ${DOMAIN_NAME[$d]} | ${DOMAIN_WEIGHT[$d]}% | ${dom_e[$d]} / ${dom_m[$d]} | $p | $flag |"
+      [[ $p != "-" ]] && order+=("$p:$d")
+    done
+    echo; echo "## What to study next"; echo
+    local sorted; sorted=$(printf '%s\n' "${order[@]}" | sort -t: -k1,1n)
+    local pp dd any=0
+    while IFS=: read -r pp dd; do
+      [[ -z $dd ]] && continue
+      if awk -v p="$pp" -v t="$PASS_PCT" 'BEGIN{exit !(p < t)}'; then
+        any=1; echo "1. **${DOMAIN_NAME[$dd]}** (${pp}%): ${DOMAIN_STUDY[$dd]} <${DOMAIN_LINK[$dd]}>"
+      fi
+    done <<< "$sorted"
+    ((any)) || echo "No domain below the pass mark. Re-roll a new seed and try to beat your time."
+    if ((${#weak_study[@]})); then
+      echo; echo "Specific references for the tasks you missed:"; echo
+      printf '%s\n' "${weak_study[@]}" | sort -u | while read -r s; do echo "- [${s%%|*}](${s#*|})"; done
+    fi
+    echo; echo "## Per-question detail and solutions"
+    cat "$STATE/body.md"
+  } > "$report"
+  rm -f "$STATE/body.md"
+  sed -i 's/^SUBMITTED=.*/SUBMITTED=1/' "$STATE/exam.env"
+
+  echo; echo "Score: $earned_all / $max_all = ${pct}% -> $verdict"
+  for d in "${DOMAINS[@]}"; do ((${dom_m[$d]%.*} > 0)) && printf '  %-42s %5s / %s\n' "${DOMAIN_NAME[$d]}" "${dom_e[$d]}" "${dom_m[$d]}"; done
+  echo; echo "Full report with solutions + study plan: $report"
+  echo "Run 'cks-exam reset' to undo the exam changes on the cluster."
+}
+
+cmd_report() { local r; r=$(ls -t "$REPORTS"/report-*.md 2>/dev/null | head -1); [[ -n $r ]] && cat "$r" || die "no reports yet"; }
+
+cmd_reset() {
+  [[ -f $STATE/questions ]] || { rm -rf "$STATE"; echo "nothing to reset"; return 0; }
+  [[ -f $STATE/exam.env ]] && source "$STATE/exam.env"
+  local n=0 id
+  echo "Cleaning up..."
+  while read -r id; do
+    n=$((n + 1)); load_q "$n"
+    if declare -F q_cleanup >/dev/null; then ( q_cleanup ) >/dev/null 2>&1; else ( default_cleanup ) >/dev/null 2>&1; fi
+  done < "$STATE/questions"
+  local restarted=0 f b
+  if [[ -f $STATE/backup/index ]]; then
+    while IFS='|' read -r f b; do cp -a "$b" "$f"; [[ $f == */kubelet/* ]] && restarted=1; done < "$STATE/backup/index"
+    ((restarted)) && systemctl restart kubelet
+    wait_apiserver 20 || warn "API server did not come back - check /etc/kubernetes/manifests/kube-apiserver.yaml"
+  fi
+  rm -rf "$STATE"
+  echo "Done. Namespaces are deleting in the background; reports kept in $REPORTS"
+}
+
+usage() {
+  cat <<EOF
+cks-exam - randomized CKS practice exam (17 questions, 120 min, auto-graded)
+
+  start [--seed N] [--minutes M] [--practice] [--force]
+  list | q N | time | submit [--yes] | report | reset
+  check N / solution N      (practice mode, solutions also unlock after submit)
+EOF
+}
+
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0   # sourced by tests/selftest.sh
+
+cmd=${1:-help}; shift || true
+case $cmd in
+  start) cmd_start "$@" ;;
+  list|ls|status) cmd_list ;;
+  q|question) cmd_q "$@" ;;
+  time) cmd_time ;;
+  check) cmd_check "$@" ;;
+  solution) cmd_solution "$@" ;;
+  submit|grade) cmd_submit "$@" ;;
+  report) cmd_report ;;
+  reset) cmd_reset ;;
+  *) usage ;;
+esac

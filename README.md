@@ -1,0 +1,76 @@
+# cks-practice-exam
+
+A randomized, timed, auto-graded **CKS (Certified Kubernetes Security Specialist)** practice exam that runs on your **own kubeadm cluster**.
+
+`install.sh` prepares the cluster and tools, `cks-exam start` sets up **17 scenarios**, you work through them with `kubectl` and a root shell on the node, and `cks-exam submit` grades everything and writes a report with **solutions and a study plan**.
+
+## Built like killer.sh: long, multi-step, read-carefully tasks
+
+- **Each question is a small scenario with 4-8 sub-steps** and partial credit per step (typical points: 7-12). Examples: build three NetworkPolicies *and* delete the leftover that opens everything; fix an AppArmor profile that doesn't load, load it, apply it, *and* keep a second pod unconfined; scan four images, delete the vulnerable ones, label the rest and report counts to files.
+- **Traps that reward careful reading**: decoy objects with the same name in another namespace, a binding whose subject is a *group*, a binding that mixes subjects (edit, don't delete), read-only rootfs that breaks an app unless you add an `emptyDir`, a checksum file for the wrong release, a Secret that must be projected as *one key, one file name, mode 0400*, a Deployment that must be changed while its sibling must not be touched.
+- **Evidence steps**: many tasks ask you to write findings to a file (kube-bench output before/after, violating pods, the certificate's expiry date, audit-log answers, resolved executable path). These are checked against ground truth computed at grading time.
+
+## Why you can't just memorise it
+
+- **Question pool of 24, exam of 17.** Each run draws from the pool using the CKS domain weights (2 Cluster Setup, 3 Cluster Hardening, 3 System Hardening, 3 Microservice Vulnerabilities, 3 Supply Chain, 3 Monitoring/Runtime), then shuffles the order.
+- **Every task is parameterised.** Namespaces, names, ports, UIDs, registries, key names, file paths, users, tier labels, which settings are broken, which syscall is blocked, and which of two Pod Security levels applies change every run. Several questions randomise *what is wrong* (the kubelet question breaks a random subset of three settings; the API-server question flags three of four; the AppArmor profile has one of two different syntax errors).
+- **The grader checks cluster state, not your commands.** Any correct approach passes, and behaviour is tested where possible (writes denied inside a confined pod, a blocked syscall failing, an admission policy rejecting a dry-run pod, audit events appearing in the log).
+- **Dynamic grading where static answers would go stale.** The trivy question re-scans at submit time. The audit-policy question creates probe objects and reads your log.
+- `--seed N` replays an exact exam, so you can retry the questions you failed.
+
+## Requirements
+
+- A kubeadm cluster you can break. A **single control-plane node** (VM) is best, as the tasks edit static pod manifests, the kubelet config and systemd units on the node. Kubernetes **1.30+** is recommended (one question uses ValidatingAdmissionPolicy, another the `appArmorProfile` field).
+- Ubuntu/Debian node, root access, internet access (images, trivy DB).
+- **Do not run this on a cluster that matters.** The questions deliberately weaken, then ask you to fix, the API server, kubelet and RBAC. `cks-exam reset` restores the edited files, but treat the cluster as disposable.
+
+## Quick start
+
+```bash
+git clone https://github.com/<you>/cks-practice-exam && cd cks-practice-exam
+sudo ./install.sh                # jq, trivy, kube-bench, apparmor-utils, etcdctl (add --with-falco for Falco)
+sudo cks-exam start              # 17 questions, 120 minutes
+```
+
+```
+cks-exam list                 overview of the 17 tasks + time left
+cks-exam q 5                  show question 5
+cks-exam time                 time left
+cks-exam submit               grade and write the report (asks for confirmation)
+cks-exam reset                undo the exam on the cluster (namespaces, backed-up node files)
+cks-exam start --seed 4242 --minutes 90
+cks-exam start --practice     unlocks `check N` and `solution N` while you work
+```
+
+Tools missing on the node simply remove the questions that need them from the pool (AppArmor, trivy, falco, etcdctl, ...); the runner tells you which.
+
+## What you get after `submit`
+
+A markdown report in `~/.cks-practice/reports/`: total score vs the 67% pass mark, a per-domain table against the exam weights, a prioritized **"what to study next"** list (weak domains first, with doc links), and for every question the checks you passed or failed plus the **full solution**.
+
+## Question bank
+
+| Domain | Scenarios |
+|---|---|
+| Cluster Setup | three-tier NetworkPolicy lockdown (deny, DNS, scoped allows, egress) · kube-bench audit + kubelet fix with before/after evidence · two-path Ingress with TLS + cert expiry · checksum-verify two releases and install the genuine binary |
+| Cluster Hardening | least-privilege RBAC for three ServiceAccounts (incl. `resourceNames` and a cluster-scoped rule) · ServiceAccount tokens off here, on there · kube-apiserver flags + document its config · audit ClusterRoleBindings (group subject, mixed subjects, decoys) |
+| System Hardening | repair/load/enforce an AppArmor profile · seccomp: block a syscall for one Deployment, RuntimeDefault for another · Pod Security Admission on three namespaces incl. a non-invasive violation report · remove one rogue listener, keep the legitimate one |
+| Minimize Microservice Vulnerabilities | two-container securityContext hardening that must still run · RuntimeClasses with overhead · Secret encryption at rest across namespaces, verified in etcd · Secret as a single mode-0400 file, immutable |
+| Supply Chain Security | trivy: delete, label, report · ValidatingAdmissionPolicy registry allowlist (Deny in one namespace, Warn in another) · Dockerfile + .dockerignore + manifest review · private registry: pull secrets, digest pinning, leftover credential |
+| Monitoring, Logging, Runtime | rule-ordered API audit policy with behavioural probes · runtime investigation with three different actions · Falco list + macro + two rules · six-answer audit-log analysis |
+
+Add your own: see [docs/WRITING_QUESTIONS.md](docs/WRITING_QUESTIONS.md). Drop a file in `questions/` and it joins the pool.
+
+## Tests
+
+`tests/selftest.sh` runs offline (no cluster): syntax of every script, parameter generation and rendering for each question over many seeds, selection quotas and determinism, grading logic for the questions that are fully local, and the whole `start -> submit -> reset` flow against a stub `kubectl`. CI runs it on every push.
+
+**Not covered by CI:** the cluster-side setup and checks need a real kubeadm cluster, which GitHub Actions can't provide. If a question misbehaves on your cluster version, open an issue with your Kubernetes version, the seed (`cks-exam list` prints it) and `~/.cks-practice/state/setup.log`.
+
+## Disclaimer
+
+Unofficial. Not affiliated with or endorsed by The Linux Foundation or CNCF. The real exam runs in a remote desktop with a different environment; these tasks are original practice scenarios written against the public curriculum.
+
+## License
+
+MIT
