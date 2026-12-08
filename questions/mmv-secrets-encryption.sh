@@ -2,6 +2,7 @@
 TITLE="Encrypt Secrets at rest in etcd and prove it"
 DOMAIN=MMV
 POINTS=10
+EXCL=etcdsecret
 PARAMS=(TAG NS NS2 SECRET SECRET2 KEYNAME)
 STUDY=("Encrypting Secret data at rest|https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/" "etcdctl|https://etcd.io/docs/v3.5/dev-guide/interacting_v3/")
 APISERVER=/etc/kubernetes/manifests/kube-apiserver.yaml

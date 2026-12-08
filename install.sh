@@ -35,6 +35,8 @@ if ((TOOLS)); then
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -y
     apt-get install -y jq openssl curl ca-certificates apparmor apparmor-utils etcd-client python3 iproute2 gnupg
+    command -v hexdump >/dev/null || apt-get install -y bsdextrautils || apt-get install -y bsdmainutils || echo "hexdump missing - the etcd hexdump question will be skipped"
+    command -v crictl >/dev/null || apt-get install -y cri-tools || echo "crictl missing (kubeadm normally brings cri-tools) - the crictl question will be skipped"
   else
     echo "apt-get not found: install jq openssl curl apparmor-utils etcdctl python3 iproute2 yourself."
   fi
@@ -78,6 +80,12 @@ if ((TOOLS)); then
   fi
 fi
 
+if command -v crictl >/dev/null && [[ ! -f /etc/crictl.yaml ]]; then
+  for sock in /run/containerd/containerd.sock /var/run/crio/crio.sock /run/cri-dockerd.sock; do
+    if [[ -S $sock ]]; then printf 'runtime-endpoint: unix://%s\nimage-endpoint: unix://%s\ntimeout: 10\n' "$sock" "$sock" > /etc/crictl.yaml; echo "crictl configured for $sock"; break; fi
+  done
+fi
+
 if ((UNTAINT)); then
   say "Allow workloads on the control-plane node"
   kubectl taint nodes --all node-role.kubernetes.io/control-plane- 2>/dev/null || true
@@ -89,7 +97,7 @@ ln -sf "$HERE/bin/cks-exam" /usr/local/bin/cks-exam
 mkdir -p /opt/cks
 
 say "Tool check (missing tools just remove the matching questions from the pool)"
-for t in kubectl jq openssl trivy kube-bench etcdctl aa-status falco curl python3; do
+for t in kubectl jq openssl trivy kube-bench etcdctl hexdump crictl aa-status falco curl python3; do
   if command -v "$t" >/dev/null; then printf '  ok       %s\n' "$t"; else printf '  missing  %s\n' "$t"; fi
 done
 cat <<EOF
