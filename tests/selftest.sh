@@ -87,6 +87,9 @@ offline() { # offline ID  setup_cmd  solve_cmd
     RANDOM=$seed; q_params; W=$CKS_WORK/$TAG; RESULT_FILE=$T/res-$id; STATE=$T/st
     # the Windows/MSYS test volume has no POSIX modes: report 444 as 555 so the mode check can be exercised
     [[ $(uname -o) == Msys ]] && stat() { command stat "$@" | sed "s/^444\$/${MODE:-0555}/; s/^0//"; }
+    if [[ $id == sh-apparmor-static ]]; then
+      kubectl() { local a f=""; while (($#)); do [[ $1 == -f ]] && f=$2; shift; done; "$PYY" "$(cygpath -m "$ROOT/tests/yaml2json.py" 2>/dev/null || echo "$ROOT/tests/yaml2json.py")" < "$f"; }
+    fi
     q_setup >/dev/null 2>&1
     : > "$RESULT_FILE"; q_check; read -r e t < <(score)
     ((e < t)) || { echo "$id: untouched state already scores $e/$t"; exit 1; }
@@ -94,6 +97,15 @@ offline() { # offline ID  setup_cmd  solve_cmd
     : > "$RESULT_FILE"; q_check; read -r e t < <(score)
     ((e == t)) || { echo "$id: solved state scores $e/$t"; cat "$RESULT_FILE"; exit 1; }
   )
+}
+# sh-apparmor-static reads its manifest through kubectl (yaml -> json); offline that needs PyYAML: tests/yaml2json.py stands in
+PYY=""; for _p in "${CKS_TEST_PYTHON:-}" python3 python; do [[ -n $_p ]] && "$_p" -c 'import yaml' >/dev/null 2>&1 && { PYY=$_p; break; }; done
+solve_sh-apparmor-static() {
+  local r rs=(); for r in $REQ; do rs+=("$r"); done
+  _prof_text "$PROF" attach_disconnected "${rs[@]}" > "$W/$PROF.profile"
+  if [[ $FLV == complain ]]; then _prof_text "$PROF2" attach_disconnected,complain "${rs[@]}" > "$W/$PROF2.profile"
+  else _prof_text "$PROF2" attach_disconnected "$(_first)" > "$W/$PROF2.profile"; fi
+  _pod_yaml "" > "$W/pod.yaml"
 }
 solve_cs-verify-binaries() {
   local g=N$GOOD i n; g=${!g}
@@ -164,7 +176,8 @@ spec:
 YAML
 }
 for s in 7 99 2024; do
-  for id in cs-verify-binaries mlr-audit-log-analysis mlr-falco-log-analysis sc-static-analysis; do
+  for id in cs-verify-binaries mlr-audit-log-analysis mlr-falco-log-analysis sc-static-analysis sh-apparmor-static; do
+    [[ $id == sh-apparmor-static && -z $PYY ]] && { ok "$id seed $s: skipped (no python with PyYAML; set CKS_TEST_PYTHON)"; continue; }
     out=$(offline "$id" "$s" 2>&1) && ok "$id seed $s: fails untouched, passes solved" || { bad "$id seed $s"; echo "$out" | sed 's/^/        /'; }
   done
 done

@@ -167,7 +167,7 @@ cmd_doctor() {
     echo "    kernel module parameter apparmor enabled = $(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || echo n/a);  LSMs = $(cat /sys/kernel/security/lsm 2>/dev/null || echo 'n/a (securityfs not readable)');  virtualisation = $virt"
     if systemd-detect-virt --container >/dev/null 2>&1; then
       echo "    this node is a container ($virt): AppArmor belongs to the host kernel, the container cannot see or load profiles, and mounting securityfs does not help."
-      echo "    The two AppArmor questions need a full VM (kubeadm on KVM/VirtualBox/cloud VM); everything else works here."
+      echo "    The two live AppArmor questions need a full VM (KVM/VirtualBox/cloud VM); the static one (sh-apparmor-static: write profiles, fix a Pod manifest, parse with apparmor_parser -Q) and everything else work here."
     elif ! grep -qs ' /sys/kernel/security ' /proc/mounts; then
       echo "    securityfs is NOT mounted. Try:  sudo mount -t securityfs securityfs /sys/kernel/security   (install.sh does this automatically)"
     else
