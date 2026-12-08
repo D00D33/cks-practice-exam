@@ -138,9 +138,11 @@ ln -sf "$HERE/bin/cks-exam" /usr/local/bin/cks-exam
 mkdir -p /opt/cks
 
 say "Tool check (missing tools just remove the matching questions from the pool)"
-for t in kubectl jq openssl trivy bom kube-bench etcdctl hexdump crictl aa-status falco curl python3; do
+for t in kubectl jq openssl trivy bom kube-bench etcdctl hexdump crictl aa-status apparmor_parser falco curl python3; do
   if command -v "$t" >/dev/null; then printf '  ok       %s\n' "$t"; else printf '  missing  %s\n' "$t"; fi
 done
+if [[ -d /sys/kernel/security/apparmor ]]; then echo "  ok       AppArmor enabled in the kernel"
+else echo "  missing  AppArmor in the kernel (/sys/kernel/security/apparmor): the two AppArmor questions are skipped; check: cat /sys/kernel/security/lsm"; fi
 cat <<EOF
 
 Ready. Start an exam:   sudo cks-exam start
