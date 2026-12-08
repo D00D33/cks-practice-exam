@@ -1,85 +1,98 @@
 # shellcheck shell=bash
-TITLE="Runtime investigation: three kinds of suspicious workload, three different actions"
+TITLE="Runtime investigation: suspicious workloads found at runtime, different actions"
 DOMAIN=MLR
+TOOLS=(kubectl jq)
 POINTS=9
-PARAMS=(TAG NS PORT LISTEN HP1 HP2 PRIV OK1 OK2)
-STUDY=("Debugging running pods|https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/" "Volumes: hostPath|https://kubernetes.io/docs/concepts/storage/volumes/#hostpath" "Pod Security Standards|https://kubernetes.io/docs/concepts/security/pod-security-standards/")
+PARAMS=(TAG NS PORT FN LISTEN HP1 HP2 PRIV HN RUN OK1 OK2 KINDS)
+STUDY=("Debugging running pods|https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/" "Volumes: hostPath|https://kubernetes.io/docs/concepts/storage/volumes/#hostpath" "Pod Security Standards|https://kubernetes.io/docs/concepts/security/pod-security-standards/" "Host namespaces (hostNetwork)|https://kubernetes.io/docs/concepts/security/pod-security-standards/#baseline")
 
+# KINDS = 3 of 5 problems: listen (delete) hp (hostPath list file) priv (scale 0) hn (hostNetwork: fix, keep running) run (file in /tmp of the running container: scale 0)
 q_params() {
-  local names=(frontend billing search mailer cache-warmer exporter uploader scheduler indexer gateway); shuffle names
-  hex TAG 4; pick NS prod ops services; NS=$NS-$TAG; rint PORT 4000 9999
-  LISTEN=${names[0]}; HP1=${names[1]}; HP2=${names[2]}; PRIV=${names[3]}; OK1=${names[4]}; OK2=${names[5]}
+  local names=(frontend billing search mailer cache-warmer exporter uploader scheduler indexer gateway notifier importer); shuffle names
+  hex TAG 4; pick NS prod ops services; NS=$NS-$TAG; rint PORT 4000 9999; FN=.upd-$TAG
+  LISTEN=${names[0]}; HP1=${names[1]}; HP2=${names[2]}; PRIV=${names[3]}; HN=${names[4]}; RUN=${names[5]}; OK1=${names[6]}; OK2=${names[7]}
+  pickset KINDS 3 listen hp priv hn run
+}
+
+_dep_yaml() { # name replicas extra-pod-spec(yaml, indented 6) container-extra
+  cat <<EOF
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: $1, namespace: $NS}
+spec:
+  replicas: $2
+  selector: {matchLabels: {app: $1}}
+  template:
+    metadata: {labels: {app: $1}}
+    spec:
+$3
+      containers:
+      - {name: main, image: "busybox:1.36", command: ["sh","-c","$5sleep 1d"]$4}
+EOF
 }
 
 q_setup() {
   mkdir -p "$W"; k create ns "$NS"
-  k -n "$NS" create deploy "$LISTEN" --image=busybox:1.36 -- sh -c "while true; do nc -l -p $PORT; done"
   k -n "$NS" create deploy "$OK1" --image=busybox:1.36 -- sleep 1d
   k -n "$NS" create deploy "$OK2" --image=busybox:1.36 -- sleep 1d
-  local d hp
-  for d in "$HP1:/etc" "$HP2:/var/run"; do hp=${d#*:}; cat <<EOF | k apply -f -
-apiVersion: apps/v1
-kind: Deployment
-metadata: {name: ${d%%:*}, namespace: $NS}
-spec:
-  replicas: 1
-  selector: {matchLabels: {app: ${d%%:*}}}
-  template:
-    metadata: {labels: {app: ${d%%:*}}}
-    spec:
-      containers:
-      - {name: main, image: "busybox:1.36", command: ["sleep","1d"], volumeMounts: [{name: host, mountPath: /host, readOnly: true}]}
-      volumes:
-      - {name: host, hostPath: {path: $hp}}
-EOF
-  done
-  cat <<EOF | k apply -f -
-apiVersion: apps/v1
-kind: Deployment
-metadata: {name: $PRIV, namespace: $NS}
-spec:
-  replicas: 2
-  selector: {matchLabels: {app: $PRIV}}
-  template:
-    metadata: {labels: {app: $PRIV}}
-    spec:
-      containers:
-      - {name: main, image: "busybox:1.36", command: ["sleep","1d"], securityContext: {privileged: true}}
-EOF
+  if has KINDS listen; then k -n "$NS" create deploy "$LISTEN" --image=busybox:1.36 -- sh -c "while true; do nc -l -p $PORT; done"; fi
+  if has KINDS hp; then
+    _dep_yaml "$HP1" 1 "      volumes: [{name: host, hostPath: {path: /etc}}]" ", volumeMounts: [{name: host, mountPath: /host, readOnly: true}]" "" | k apply -f -
+    _dep_yaml "$HP2" 1 "      volumes: [{name: host, hostPath: {path: /var/run}}]" ", volumeMounts: [{name: host, mountPath: /host, readOnly: true}]" "" | k apply -f -
+  fi
+  has KINDS priv && { _dep_yaml "$PRIV" 2 "      terminationGracePeriodSeconds: 5" ", securityContext: {privileged: true}" "" | k apply -f -; }
+  has KINDS hn && { _dep_yaml "$HN" 1 "      hostNetwork: true" "" "" | k apply -f -; }
+  if has KINDS run; then
+    _dep_yaml "$RUN" 1 "      terminationGracePeriodSeconds: 5" "" "touch /tmp/$FN; " | k apply -f -
+    k -n "$NS" set env "deploy/$OK1" "HINT=$FN"      # decoy: the name shows up in a spec, but the file is not in that container
+  fi
 }
 
 q_task() {
-  cat <<EOF
-Namespace $NS runs these Deployments: $(printf '%s\n' "$LISTEN" "$HP1" "$HP2" "$PRIV" "$OK1" "$OK2" | sort | paste -sd' ').
-A security review found three kinds of problem. Handle each as stated.
-
-  1. One Deployment has a container that listens on TCP port $PORT. Find it by inspecting
-     the RUNNING containers (not the specs) and DELETE that Deployment.
-  2. Some Deployments mount a directory of the node into their pods (hostPath). Do not delete or
-     change them - write their names, one per line, sorted, to $W/hostpath.txt
-  3. One Deployment runs privileged containers. Do not delete it: scale it to zero replicas
-     so it can be reviewed later.
-Everything else must stay exactly as it is.
-EOF
+  local all=("$OK1" "$OK2") n=0
+  has KINDS listen && all+=("$LISTEN")
+  has KINDS hp && all+=("$HP1" "$HP2")
+  has KINDS priv && all+=("$PRIV")
+  has KINDS hn && all+=("$HN")
+  has KINDS run && all+=("$RUN")
+  echo "Namespace $NS runs these Deployments: $(printf '%s\n' "${all[@]}" | sort | paste -sd' ')."
+  echo "A security review found three kinds of problem. Handle each as stated."
+  echo
+  if has KINDS listen; then n=$((n+1)); echo "  $n. One Deployment has a container that listens on TCP port $PORT. Find it by inspecting"; echo "     the RUNNING containers (not the specs) and DELETE that Deployment."; fi
+  if has KINDS hp; then n=$((n+1)); echo "  $n. Some Deployments mount a directory of the node into their pods (hostPath). Do not delete or"; echo "     change them - write their names, one per line, sorted, to $W/hostpath.txt (jq on the JSON output helps)."; fi
+  if has KINDS priv; then n=$((n+1)); echo "  $n. One Deployment runs privileged containers. Do not delete it: scale it to zero replicas"; echo "     so it can be reviewed later."; fi
+  if has KINDS hn; then n=$((n+1)); echo "  $n. One Deployment's pods share the network namespace of the node. It must keep running with its"; echo "     replica count, but without sharing the node's network."; fi
+  if has KINDS run; then n=$((n+1)); echo "  $n. One Deployment has a RUNNING container with a file named $FN in /tmp. Find it by looking inside"; echo "     the running containers (spec text can mislead). Do not delete it: scale it to zero replicas."; fi
+  echo "Everything else must stay exactly as it is."
 }
 
-_rt_listener() { ! k -n "$NS" get deploy "$LISTEN"; }
+_rt_listener() { ! k -n "$NS" get deploy "$LISTEN" && k -n "$NS" get deploy "$OK1"; }
 _rt_txt() { [[ $(tr -d '\r' < "$W/hostpath.txt" | sed '/^$/d') == "$(printf '%s\n' "$HP1" "$HP2" | sort)" ]]; }
 _rt_priv() { [[ $(k -n "$NS" get deploy "$PRIV" -o jsonpath='{.spec.replicas}') == 0 ]]; }
-_rt_rest() { local d; for d in "$HP1" "$HP2" "$OK1" "$OK2"; do [[ $(k -n "$NS" get deploy "$d" -o jsonpath='{.spec.replicas}') == 1 ]] || return 1; done; }
+_rt_hn() { k -n "$NS" get deploy "$HN" -o json | jq -e '(.spec.template.spec.hostNetwork // false) == false and .spec.replicas == 1' && dep_ready "$NS" "$HN"; }
+_rt_run() { [[ $(k -n "$NS" get deploy "$RUN" -o jsonpath='{.spec.replicas}') == 0 ]]; }
+_rt_rest() { local d l=("$OK1" "$OK2"); has KINDS hp && l+=("$HP1" "$HP2"); for d in "${l[@]}"; do [[ $(k -n "$NS" get deploy "$d" -o jsonpath='{.spec.replicas}') == 1 ]] || return 1; done; }
 q_check() {
-  chk 3 "Deployment $LISTEN (listening on $PORT) deleted" _rt_listener
-  chk 3 "hostpath.txt = $HP1 and $HP2 (sorted)" _rt_txt
-  chk 2 "$PRIV scaled to 0 but not deleted" _rt_priv
-  chk 1 "the other four Deployments untouched" _rt_rest
+  has KINDS listen && chk 3 "Deployment $LISTEN (listening on $PORT) deleted, the others still exist" _rt_listener
+  has KINDS hp && chk 3 "hostpath.txt = $HP1 and $HP2 (sorted)" _rt_txt
+  has KINDS priv && chk 2 "$PRIV scaled to 0 but not deleted" _rt_priv
+  has KINDS hn && chk 2 "$HN no longer uses hostNetwork, still 1 replica and available" _rt_hn
+  has KINDS run && chk 2 "$RUN (file $FN in /tmp) scaled to 0 but not deleted" _rt_run
+  chk 1 "the untouched Deployments keep their replicas" _rt_rest
+  return 0
 }
 
 q_solution() {
   cat <<EOF
+# this run: $KINDS
 for p in \$(kubectl -n $NS get pods -o name); do echo "== \$p"; kubectl -n $NS exec \$p -- netstat -ltn; done
 #  -> only the pod of $LISTEN listens on :$PORT        kubectl -n $NS delete deploy $LISTEN
 kubectl -n $NS get deploy -o json | jq -r '.items[] | select(any(.spec.template.spec.volumes[]?; .hostPath != null)) | .metadata.name' | sort > $W/hostpath.txt
 kubectl -n $NS get deploy -o json | jq -r '.items[] | select(any(.spec.template.spec.containers[]; .securityContext.privileged == true)) | .metadata.name'
 #  -> $PRIV        kubectl -n $NS scale deploy $PRIV --replicas=0
+kubectl -n $NS get deploy -o json | jq -r '.items[] | select(.spec.template.spec.hostNetwork == true) | .metadata.name'
+#  -> $HN          kubectl -n $NS patch deploy $HN --type=json -p '[{"op":"remove","path":"/spec/template/spec/hostNetwork"}]'
+for p in \$(kubectl -n $NS get pods -o name); do echo "== \$p"; kubectl -n $NS exec \$p -- ls -a /tmp; done
+#  -> only the pod of $RUN has /tmp/$FN ($OK1 only mentions it in an env var)   kubectl -n $NS scale deploy $RUN --replicas=0
 EOF
 }

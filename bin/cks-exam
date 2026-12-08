@@ -20,7 +20,7 @@ q_unset() {
   local p
   for p in "${PARAMS[@]:-}"; do [[ -n $p ]] && unset "$p"; done
   unset -f q_params q_setup q_task q_check q_solution q_cleanup q_available 2>/dev/null
-  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES EXCL
+  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES EXCL TOOLS
 }
 
 load_q() { # load_q N  -> sources question N and its saved parameters
@@ -171,15 +171,25 @@ cmd_list() {
 }
 
 # highlight: bold-cyan every generated name/namespace/port/path value of the question in the task text
+KNOWN_TOOLS=(trivy bom kube-bench kubectl etcdctl crictl falco jq openssl hexdump apparmor_parser aa-status aa-enforce aa-complain systemctl journalctl strace sha512sum sha256sum base64 curl wget crictl netstat ss)
+# highlight: tool/command names in bold yellow, generated names/namespaces/ports/paths in bold cyan (tty only)
 highlight() {
   if [[ ! -t 1 || -n ${NO_COLOR:-} ]] || ! command -v perl >/dev/null; then cat; return; fi
-  local p v vals=()
+  local p v vals=() tools=("${KNOWN_TOOLS[@]}" "${TOOLS[@]:-}")
   for p in "${PARAMS[@]}"; do
     [[ $p == TAG ]] && continue; v=${!p:-}; ((${#v} >= 3)) && vals+=("$v")
   done
-  ((${#vals[@]})) || { cat; return; }
-  local alt; alt=$(printf '%s\n' "${vals[@]}" | awk '{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq | paste -sd'\n')
-  CKS_HL="$alt" perl -pe 'BEGIN { my @v = map { quotemeta } split /\n/, $ENV{CKS_HL}; $re = join "|", @v } s/(?<![\w-])($re)(?![\w-])/\e[1;36m$1\e[0m/g'
+  local av at
+  av=$(printf '%s\n' "${vals[@]:-}" | awk 'NF{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq)
+  at=$(printf '%s\n' "${tools[@]}" | awk 'NF{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq)
+  CKS_HL="$av" CKS_TL="$at" perl -pe 'BEGIN { my @v = map { quotemeta } grep { length } split /\n/, $ENV{CKS_HL}; my @t = map { quotemeta } grep { length } split /\n/, $ENV{CKS_TL}; $rt = join "|", @t; $all = join "|", (@t, @v) } s/(?<![\w-])($all)(?![\w-])/ ($1 =~ m{^(?:$rt)$}) ? "\e[1;33m$1\e[0m" : "\e[1;36m$1\e[0m" /ge'
+}
+
+print_tools() {
+  ((${#TOOLS[@]})) || return 0
+  local t list=()
+  for t in "${TOOLS[@]}"; do list+=("$t"); done
+  if [[ -t 1 && -z ${NO_COLOR:-} ]]; then printf 'Tools for this task: \e[1;33m%s\e[0m\n' "${list[*]}"; else printf 'Tools for this task: %s\n' "${list[*]}"; fi
 }
 
 print_docs() { # clickable links (OSC 8 in a terminal that supports it, plain URLs otherwise)
@@ -198,7 +208,7 @@ cmd_q() {
   local left; left=$(remaining)
   echo "=== Question $n/$(wc -l < "$STATE/questions")  [${DOMAIN_NAME[$DOMAIN]}]  $POINTS points   (time left $(fmt "$left")) ==="
   echo; q_task | highlight; echo
-  print_docs; echo
+  print_tools; print_docs; echo
 }
 
 cmd_time() { need_exam; local r; r=$(remaining); if ((r > 0)); then echo "Time left: $(fmt "$r")"; else echo "TIME IS UP ($(fmt $((-r))) over). Submit when ready."; fi; }

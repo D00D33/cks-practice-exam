@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 TITLE="Scan every image of four Deployments (init containers too) and ignore unfixable findings"
 DOMAIN=SC
+TOOLS=(trivy)
 POINTS=10
 PARAMS=(TAG NS M1 M2 M3 M4 N1 N2 N3 N4 CNT)
 STUDY=("Trivy: vulnerability scanning|https://trivy.dev/latest/docs/scanner/vulnerability/" "Trivy: filtering (severity, ignore-unfixed)|https://trivy.dev/latest/docs/configuration/filtering/" "Trivy: image scanning|https://trivy.dev/latest/docs/target/container_image/" "Init containers|https://kubernetes.io/docs/concepts/workloads/pods/init-containers/")

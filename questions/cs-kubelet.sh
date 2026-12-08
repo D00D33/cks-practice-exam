@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 TITLE="Audit and fix the kubelet with kube-bench"
 DOMAIN=CS
+TOOLS=(kube-bench)
 POINTS=9
 PARAMS=(TAG FAULTS)
 STUDY=("Kubelet authn/authz|https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/" "kube-bench|https://github.com/aquasecurity/kube-bench")

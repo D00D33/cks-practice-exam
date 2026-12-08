@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 TITLE="NetworkPolicy from-rules: AND vs OR, namespace labels and an ipBlock exception"
 DOMAIN=CS
+TOOLS=(kubectl)
 POINTS=10
 PARAMS=(TAG NS NS2 NS3 DB CLIENT PORT ENV A B MPORT)
 STUDY=("Network Policies|https://kubernetes.io/docs/concepts/services-networking/network-policies/" "Behavior of to and from selectors|https://kubernetes.io/docs/concepts/services-networking/network-policies/#behavior-of-to-and-from-selectors" "Network Policy: ipBlock|https://kubernetes.io/docs/concepts/services-networking/network-policies/#networkpolicy-resource" "Labels and selectors|https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/")

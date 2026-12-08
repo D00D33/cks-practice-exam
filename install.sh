@@ -46,6 +46,12 @@ if ((TOOLS)); then
     curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
   fi
 
+  if ! command -v bom >/dev/null; then
+    say "bom (SBOM generator)"
+    url=$(curl -sfL https://api.github.com/repos/kubernetes-sigs/bom/releases/latest | jq -r --arg a "$KB_ARCH" '[.assets[] | select((.name | test("linux")) and (.name | test($a)) and (.name | test("sbom|sha|sig|pem|json") | not))] | .[0].browser_download_url // empty')
+    if [[ -n $url ]]; then curl -sfL "$url" -o /usr/local/bin/bom && chmod +x /usr/local/bin/bom && bom version | head -1; else echo "bom download failed - install it from https://github.com/kubernetes-sigs/bom/releases (the SBOM question is skipped without it)"; fi
+  fi
+
   if ! command -v kube-bench >/dev/null; then
     say "kube-bench"
     tag=$(curl -sfL https://api.github.com/repos/aquasecurity/kube-bench/releases/latest | jq -r .tag_name)
@@ -97,7 +103,7 @@ ln -sf "$HERE/bin/cks-exam" /usr/local/bin/cks-exam
 mkdir -p /opt/cks
 
 say "Tool check (missing tools just remove the matching questions from the pool)"
-for t in kubectl jq openssl trivy kube-bench etcdctl hexdump crictl aa-status falco curl python3; do
+for t in kubectl jq openssl trivy bom kube-bench etcdctl hexdump crictl aa-status falco curl python3; do
   if command -v "$t" >/dev/null; then printf '  ok       %s\n' "$t"; else printf '  missing  %s\n' "$t"; fi
 done
 cat <<EOF

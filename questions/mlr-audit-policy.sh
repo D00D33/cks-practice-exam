@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 TITLE="Enable Kubernetes API audit logging with a rule-ordered policy"
 DOMAIN=MLR
+TOOLS=(kubectl)
 POINTS=11
 EXCL=audit
 PARAMS=(TAG NS LOGDIR LOGFILE AGE BACKUP)

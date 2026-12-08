@@ -39,3 +39,9 @@ Rules:
 ## Trap questions (not busywork)
 
 Prefer one hidden consequence over more typing: a fix that breaks something else unless a second change is made (read-only rootfs -> writable /tmp; restricted namespace + quota -> limits on init containers too), a shared object where the obvious change hurts a neighbour, an AND-vs-OR structure, a value that must be read from the cluster. The task states the goal and constraints, never the hidden fix; the grader checks the constraint ("namespace labels unchanged") and the behaviour ("the page is served").
+
+## Variants and tools (enforced by tests/selftest.sh)
+
+- Randomise WHAT is asked, not only names: `pickset REQ 3 a b c d e` chooses 3 of 5 requirements (list them in PARAMS), `has REQ b` tests membership. q_setup creates only the matching state, q_task prints only the chosen requirements, q_check checks only those, q_solution explains all and says which apply. Offer 2-3 flavours of a scenario (kind, direction, algorithm, tool). The test masks every PARAM value and needs >= 3 distinct task texts in 30 seeds.
+- Declare `TOOLS=(trivy jq ...)` after DOMAIN. Every tool except kubectl must be named in the task text in at least one variant, phrased as an instruction ("scan the image with trivy"). The runner highlights tool names and prints "Tools for this task".
+- Quick check while writing: `bash tests/qcheck.sh <question-id>...` (about 10 s).

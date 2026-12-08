@@ -38,6 +38,15 @@ qtest() {
       q_params; sigB=$(for p in "${PARAMS[@]}"; do echo "${!p}"; done)
       [[ $sigA == "$sigB" ]] || { echo "$1: params not deterministic per seed"; exit 1; }
     done
+    ((${#TOOLS[@]} > 0)) || { echo "$1: TOOLS metadata missing"; exit 1; }
+    # the task text itself must vary in structure (what is asked), not only in names: mask every parameter value and count distinct texts
+    declare -A tv=(); alltk=""; for seed in $(seq 1 30); do
+      RANDOM=$seed; q_params; W=$CKS_WORK/${TAG:-x}; tk=$(q_task); alltk+=$tk$'\n'
+      while read -r v; do [[ -n $v ]] && ((${#v} >= 2)) && tk=${tk//"$v"/§}; done < <(for p in "${PARAMS[@]}"; do echo "${!p}"; done | awk '{print length($0) "\t" $0}' | sort -rn | cut -f2-)
+      tv[$tk]=1
+    done
+    for tl in "${TOOLS[@]}"; do [[ $tl == kubectl ]] && continue; grep -qw -- "$tl" <<< "$alltk" || { echo "$1: the task text must name the tool '$tl' (TOOLS metadata)"; exit 1; }; done
+    ((${#tv[@]} >= 3)) || { echo "$1: only ${#tv[@]} structural task variants in 30 seeds (need >= 3: vary WHAT is asked, e.g. with pickset)"; exit 1; }
     # randomisation actually varies
     declare -A seen=(); for seed in $(seq 1 20); do RANDOM=$seed; q_params; s=""; for p in "${PARAMS[@]}"; do [[ $p == TAG ]] && continue; s+="${!p}|"; done; seen[$s]=1; done
     ((${#seen[@]} >= 4)) || { echo "$1: only ${#seen[@]} distinct variants in 20 seeds"; exit 1; }
@@ -46,9 +55,12 @@ qtest() {
 n=0
 for f in "$ROOT"/questions/*.sh; do
   id=$(basename "$f" .sh); n=$((n + 1))
+  [[ -n ${QTEST_IDS:-} && " $QTEST_IDS " != *" $id "* ]] && continue
   out=$(qtest "$id" 2>&1) && ok "$id" || { bad "$id"; echo "$out" | sed 's/^/        /'; }
 done
-DESC="bank has >= 41 questions ($n)"; t test "$n" -ge 41
+[[ -n ${QTEST_IDS:-} ]] && { echo "(qtest of: $QTEST_IDS)"; exit 0; }
+DESC="bank has >= 42 questions ($n)"; t test "$n" -ge 42
+[[ -n ${QTEST_ONLY:-} ]] && { echo "(qtest only)"; exit 0; }
 for f in "$ROOT"/questions/*.sh; do ( source "$f"; (( ${#STUDY[@]} >= 2 )) && [[ ${STUDY[0]} == *"|https://"* ]] ) || { bad "$(basename "$f"): needs >= 2 STUDY links"; }; done
 
 echo "== selection"
@@ -73,7 +85,7 @@ offline() { # offline ID  setup_cmd  solve_cmd
   ( source "$ROOT/lib/common.sh"; source "$ROOT/questions/$id.sh"
     RANDOM=$seed; q_params; W=$CKS_WORK/$TAG; RESULT_FILE=$T/res-$id; STATE=$T/st
     # the Windows/MSYS test volume has no POSIX modes: report 444 as 555 so the mode check can be exercised
-    [[ $(uname -o) == Msys ]] && stat() { command stat "$@" | sed 's/^444$/555/'; }
+    [[ $(uname -o) == Msys ]] && stat() { command stat "$@" | sed "s/^444\$/${MODE:-0555}/; s/^0//"; }
     q_setup >/dev/null 2>&1
     : > "$RESULT_FILE"; q_check; read -r e t < <(score)
     ((e < t)) || { echo "$id: untouched state already scores $e/$t"; exit 1; }
@@ -84,39 +96,55 @@ offline() { # offline ID  setup_cmd  solve_cmd
 }
 solve_cs-verify-binaries() {
   local g=N$GOOD i n; g=${!g}
-  for i in 1 2 3 4; do n=N$i; [[ ${!n} != "$g" ]] && rm -f "$W/v1.$VER1/${!n}"; done
-  mkdir -p "$W/verified"; mv "$W/v1.$VER1/$g" "$W/verified/"; chmod 0555 "$W/verified/$g"
-  echo "$g" > "$W/genuine.txt"; rm -rf "$W/v1.$VER2" "$W/v1.$VER2.sha512"
+  for i in 1 2 3 4; do n=N$i; [[ ${!n} != "$g" ]] && rm -f "$W/v1.$KV/${!n}"; done
+  mkdir -p "$W/verified"; mv "$W/v1.$KV/$g" "$W/verified/"; chmod "$MODE" "$W/verified/$g"
+  has REQ txt && echo "$g" > "$W/genuine.txt"
+  has REQ hashtxt && "${ALGO}sum" "$W/verified/$g" | cut -d' ' -f1 > "$W/genuine.hash"
+  has REQ olddir && rm -rf "$W/v1.$DV" "$W/v1.$DV.$ALGO"
+  return 0
 }
 solve_mlr-audit-log-analysis() {
-  # recompute every answer from the log with jq, independently of the generator's parameters
-  cd "$W" || return 1; local f=audit.log   # relative path: native jq.exe cannot read MSYS /tmp paths
+  # recompute every asked answer from the log with jq, independently of the generator's parameters
+  cd "$W" || return 1; local f=audit.log it   # relative path: native jq.exe cannot read MSYS /tmp paths
   [[ $(wc -l < "$f") -gt 300 ]] || { echo "log too short"; return 1; }
   [[ -z $(grep -c '^$' "$f" | grep -v '^0$') ]] || { echo "blank lines in log"; return 1; }
-  { jq -r 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="'$SECRET'" and .objectRef.namespace=="'$NS'") | .user.username' "$f"
-    jq -r 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="'$SECRET'" and .objectRef.namespace=="'$NS'") | .sourceIPs[0]' "$f"
-    jq -r 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="'$SECRET'" and .objectRef.namespace=="'$NS'") | .requestReceivedTimestamp' "$f"
-    jq -s '[.[] | select(.user.username=="'$EVE'" and .responseStatus.code==403)] | length' "$f"
-    jq -rs 'group_by(.user.username) | map({u: .[0].user.username, n: length}) | sort_by(-.n) | .[0].u' "$f"
-    jq -rs '[.[] | select(.user.username=="'$EVE'" and .verb=="create" and .objectRef.resource=="pods") | .objectRef.namespace] | unique | join(",")' "$f"
-  } | tr -d '\r' > "$W/answers.txt"
-  [[ $(wc -l < "$W/answers.txt") == 6 ]] || { echo "jq produced $(wc -l < "$W/answers.txt") answers"; return 1; }
+  : > "$W/answers.txt"
+  for it in del c403 busy nspods c404 ips; do
+    has REQ "$it" || continue
+    case $it in
+      del) jq -r 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="'$SECRET'" and .objectRef.namespace=="'$NS'") | .user.username, .sourceIPs[0], .requestReceivedTimestamp' "$f" ;;
+      c403) jq -s '[.[] | select(.user.username=="'$EVE'" and .responseStatus.code==403)] | length' "$f" ;;
+      busy) jq -rs 'group_by(.user.username) | map({u: .[0].user.username, n: length}) | sort_by(-.n) | .[0].u' "$f" ;;
+      nspods) jq -rs '[.[] | select(.user.username=="'$EVE'" and .verb=="create" and .objectRef.resource=="pods") | .objectRef.namespace] | unique | join(",")' "$f" ;;
+      c404) jq -s '[.[] | select(.user.username=="'$EVE'" and .responseStatus.code==404)] | length' "$f" ;;
+      ips) jq -s '[.[] | select(.user.username=="'$EVE'") | .sourceIPs[0]] | unique | length' "$f" ;;
+    esac | tr -d '\r' >> "$W/answers.txt"
+  done
+  [[ $(wc -l < "$W/answers.txt") -ge 4 ]] || { echo "jq produced $(wc -l < "$W/answers.txt") answers"; return 1; }
 }
 solve_mlr-falco-log-analysis() {
-  cd "$W" || return 1; local f=falco-alerts.json
+  cd "$W" || return 1; local f=falco-alerts.json it
   [[ $(wc -l < "$f") -gt 200 ]] || { echo "log too short"; return 1; }
-  { jq -rs '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.ns.name"]=="'$NS'")] | group_by(.output_fields["k8s.pod.name"]) | sort_by(-length) | .[0][0].output_fields["k8s.pod.name"]' "$f"
-    jq -s '[.[] | select(.priority=="Critical")] | length' "$f"
-    jq -r 'select(.rule=="Write below etc" and .output_fields["k8s.pod.name"]=="'$WPOD'") | .output_fields["fd.name"]' "$f"
-    jq -r 'select(.output_fields["fd.name"]=="/etc/shadow" and .output_fields["k8s.ns.name"]=="'$NS'") | .output_fields["container.image.repository"]' "$f"
-    jq -rs '[.[] | select(.priority=="Critical") | .output_fields["k8s.ns.name"]] | unique | join(",")' "$f"
-    jq -rs '[.[] | select(.output_fields["k8s.pod.name"]=="'$WPOD'") | .time] | sort | .[0]' "$f"
-  } | tr -d '\r' > "$W/answers.txt"
-  [[ $(wc -l < "$W/answers.txt") == 6 ]] || { echo "jq produced $(wc -l < "$W/answers.txt") answers"; cat "$W/answers.txt"; return 1; }
+  : > "$W/answers.txt"
+  for it in shell crit wfile simg critns early nw shn; do
+    has REQ "$it" || continue
+    case $it in
+      shell) jq -rs '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.ns.name"]=="'$NS'")] | group_by(.output_fields["k8s.pod.name"]) | sort_by(-length) | .[0][0].output_fields["k8s.pod.name"]' "$f" ;;
+      crit) jq -s '[.[] | select(.priority=="Critical")] | length' "$f" ;;
+      wfile) jq -r 'select(.rule=="Write below etc" and .output_fields["k8s.pod.name"]=="'$WPOD'") | .output_fields["fd.name"]' "$f" ;;
+      simg) jq -r 'select(.output_fields["fd.name"]=="/etc/shadow" and .output_fields["k8s.ns.name"]=="'$NS'") | .output_fields["container.image.repository"]' "$f" ;;
+      critns) jq -rs '[.[] | select(.priority=="Critical") | .output_fields["k8s.ns.name"]] | unique | join(",")' "$f" ;;
+      early) jq -rs '[.[] | select(.output_fields["k8s.pod.name"]=="'$WPOD'") | .time] | sort | .[0]' "$f" ;;
+      nw) jq -s '[.[] | select(.rule=="Write below etc" and .output_fields["k8s.ns.name"]=="'$NS'") | .output_fields["k8s.pod.name"]] | unique | length' "$f" ;;
+      shn) jq -s '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.pod.name"]=="'$PODA'")] | length' "$f" ;;
+    esac | tr -d '\r' >> "$W/answers.txt"
+  done
+  [[ $(wc -l < "$W/answers.txt") == 4 ]] || { echo "jq produced $(wc -l < "$W/answers.txt") answers"; cat "$W/answers.txt"; return 1; }
 }
 solve_sc-static-analysis() {
-  sed -i -e "s/^FROM .*/FROM $BASE:22.04/" -e "/^ENV /d" -e "s#^ADD https.*#COPY app.tar.gz /app/#" -e "s/^USER root/USER 10001/" "$W/Dockerfile"
-  printf '.git\n.env\n*.pem\n' > "$W/.dockerignore"
+  local d1 d2; read -r d1 d2 <<< "$DIS"
+  { echo "FROM $BASE:$(_pin)"; echo "RUN apt-get update && apt-get install -y curl"; echo "COPY app-$TAG.tar.gz /app/"; echo "COPY . /app"; echo "EXPOSE 8080"; echo "RUN useradd -u 10001 app"; echo "USER 10001"; echo 'CMD ["/app/run.sh"]'; } > "$W/Dockerfile"
+  printf '.git\n%s\n%s\n' "$d1" "$d2" > "$W/.dockerignore"
   cat > "$W/deployment.yaml" <<YAML
 apiVersion: apps/v1
 kind: Deployment
@@ -129,9 +157,9 @@ spec:
     spec:
       containers:
       - name: app
-        image: registry.example.com/app:1.4.2
+        image: registry.example.com/app:$VER
         resources: {limits: {cpu: 500m, memory: 256Mi}}
-        securityContext: {privileged: false, allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true}
+        securityContext: {allowPrivilegeEscalation: false, runAsNonRoot: true, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}}
 YAML
 }
 for s in 7 99 2024; do
@@ -141,7 +169,7 @@ for s in 7 99 2024; do
 done
 
 echo "== full exam flow against a stub kubectl (start -> list -> q -> submit -> reset)"
-mkdir -p "$T/bin"; printf '#!/bin/sh\nexit 0\n' > "$T/bin/kubectl"; chmod +x "$T/bin/kubectl"
+mkdir -p "$T/bin"; printf '#!/bin/sh\n[ -t 0 ] || cat >/dev/null 2>/dev/null\nexit 0\n' > "$T/bin/kubectl"; chmod +x "$T/bin/kubectl"
 unset CKS_ASSUME_AVAILABLE
 export PATH=$T/bin:$PATH
 EX=$ROOT/bin/cks-exam

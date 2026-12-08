@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 TITLE="Scan four images with trivy, clean up, label and report"
 DOMAIN=SC
+TOOLS=(trivy)
 POINTS=8
 PARAMS=(TAG NS I1 I2 I3 I4 CNT)
 STUDY=("Trivy|https://trivy.dev/latest/docs/" "Supply chain security|https://kubernetes.io/docs/concepts/security/supply-chain-security/")

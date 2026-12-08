@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 TITLE="Audit logging, variant B: five behaviours, log rotation and managed fields"
 DOMAIN=MLR
+TOOLS=(kubectl)
 POINTS=12
 EXCL=audit
 PARAMS=(TAG NS LOGDIR LOGFILE POLICY MAXSIZE MAXAGE LV_RBAC)

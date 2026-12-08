@@ -111,3 +111,16 @@ can_i() { local sa=$1 ns=$2; shift 2; [[ $(k auth can-i "$@" -n "$ns" --as="syst
 cannot_i() { ! can_i "$@"; }
 # pod_phase_running NS POD : Running within 60 s
 pod_running() { wait_for 60 bash -c "[[ \$(kubectl --request-timeout=10s -n '$1' get pod '$2' -o jsonpath='{.status.phase}') == Running ]]"; }
+
+# pickset VAR K item...  -> VAR = K distinct items (space separated, original order) chosen at random.
+# Use it to vary WHICH requirements a question has:  pickset REQ 3 a b c d e   ...   has REQ b && echo "- ..."
+pickset() {
+  local -n _ps_out=$1; local k=$2; shift 2
+  local _ps_a=("$@") _ps_idx=() _ps_i _ps_sel=() _ps_res=()
+  for ((_ps_i = 0; _ps_i < ${#_ps_a[@]}; _ps_i++)); do _ps_idx+=("$_ps_i"); done
+  shuffle _ps_idx
+  readarray -t _ps_sel < <(printf '%s\n' "${_ps_idx[@]:0:k}" | sort -n)
+  for _ps_i in "${_ps_sel[@]}"; do _ps_res+=("${_ps_a[_ps_i]}"); done
+  _ps_out="${_ps_res[*]}"
+}
+has() { [[ " ${!1} " == *" $2 "* ]]; }   # has VARNAME item

@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 TITLE="Falco alert log forensics (six questions)"
 DOMAIN=MLR
+TOOLS=(jq)
 POINTS=10
-PARAMS=(TAG NS PODA PODB PODC WPOD WFILE SIMG EARLY NSPOOL SHN CRITN)
+PARAMS=(TAG NS PODA PODB PODC WPOD WFILE SIMG EARLY NSPOOL SHN CRITN NW REQ)
 STUDY=("Falco: outputs and alert format|https://falco.org/docs/concepts/outputs/" "Falco: default rules and their priorities|https://falco.org/docs/reference/rules/default-rules/" "Falco: supported fields|https://falco.org/docs/reference/rules/supported-fields/" "jq manual|https://jqlang.github.io/jq/manual/")
 
 q_params() {
@@ -13,7 +14,8 @@ q_params() {
   shuffle imgs; SIMG=${imgs[0]}
   printf -v EARLY '2026-03-0%dT%02d:%02d:%02d.%06d000Z' $((1 + RANDOM % 4)) $((RANDOM % 24)) $((RANDOM % 60)) $((RANDOM % 60)) $((RANDOM % 1000000))
   shuffle pool; NSPOOL=$(printf '%s\n' "${pool[@]:0:5}" | paste -sd,)
-  rint SHN 7 14; rint CRITN 4 11
+  rint SHN 7 14; rint CRITN 4 11; rint NW 1 4
+  pickset REQ 4 shell crit wfile simg critns early nw shn
 }
 
 LINES=()
@@ -47,6 +49,8 @@ q_setup() {
   _ts t; _fl Error "Write below etc" "$t" "$WPOD" "$NS" busybox "$WFILE" "vi $WFILE" root
   _ts t; _fl Notice "Contact K8S API Server From Container" "$t" "$WPOD" "$NS" busybox /dev/null "curl" app
   for ((i = 0; i < 3; i++)); do _ts t; _fl Error "Write below etc" "$t" "other-writer-$i" "${nsl[i]}" busybox "/etc/other-$i" "vi" root; done
+  # extra writers in NS (their own files), for the 'distinct pods' question
+  for ((i = 0; i < NW; i++)); do _ts t; _fl Error "Write below etc" "$t" "scribe-$i-$TAG" "$NS" busybox "/etc/scribe-$i" "vi" root; done
   # Q4: the shadow read in NS (one alert); the same file read elsewhere by other images
   _ts t; _fl Warning "Read sensitive file untrusted" "$t" "reader-$TAG" "$NS" "$SIMG" /etc/shadow "cat /etc/shadow" root
   _ts t; _fl Warning "Read sensitive file untrusted" "$t" "reader2-$TAG" "$NS" "$SIMG" /etc/passwd "cat /etc/passwd" root
@@ -56,47 +60,56 @@ q_setup() {
 }
 
 q_task() {
+  local out="" n=0 it
+  for it in shell crit wfile simg critns early nw shn; do
+    has REQ "$it" || continue; n=$((n + 1))
+    case $it in
+      shell) out+="  line $n: the pod in namespace $NS with the most \"Terminal shell in container\" alerts"$'\n' ;;
+      crit) out+="  line $n: the total number of alerts with priority Critical (all namespaces)"$'\n' ;;
+      wfile) out+="  line $n: the file (fd.name) that pod $WPOD wrote to below /etc (rule \"Write below etc\")"$'\n' ;;
+      simg) out+="  line $n: container.image.repository of the container that read /etc/shadow in namespace $NS"$'\n' ;;
+      critns) out+="  line $n: the namespaces that have at least one Critical alert, sorted, unique, comma separated without spaces"$'\n' ;;
+      early) out+="  line $n: the timestamp, exactly as logged (.time), of the EARLIEST alert of any rule for pod $WPOD"$'\n' ;;
+      nw) out+="  line $n: how many DISTINCT pods in namespace $NS raised a \"Write below etc\" alert"$'\n' ;;
+      shn) out+="  line $n: how many \"Terminal shell in container\" alerts pod $PODA raised"$'\n' ;;
+    esac
+  done
   cat <<EOF
 $W/falco-alerts.json is an export of Falco alerts (JSON, one alert per line; the
-interesting fields are .rule, .priority, .time and .output_fields.*).
+interesting fields are .rule, .priority, .time and .output_fields.*). Use jq to analyse it.
 Write the answers, one per line and in this order, to $W/answers.txt :
 
-  line 1: pod in namespace $NS with the most "Terminal shell in container" alerts
-  line 2: total number of alerts with priority Critical (all namespaces)
-  line 3: the file (fd.name) that pod $WPOD wrote to below /etc ("Write below etc")
-  line 4: container.image.repository of the container that read /etc/shadow in namespace $NS
-  line 5: the namespaces that have at least one Critical alert, sorted, unique, comma separated
-          without spaces
-  line 6: the timestamp, exactly as logged (.time), of the EARLIEST alert of any rule for pod $WPOD
+$out
 EOF
 }
 
 _al() { sed -n "${1}p" "$W/answers.txt" | tr -d '[:space:]'; }
-_crit_ns() { local f=$W/falco-alerts.json; ( cd "$W" && jq -rs '[.[] | select(.priority == "Critical") | .output_fields["k8s.ns.name"]] | unique | join(",")' falco-alerts.json ); }
-_a1() { [[ $(_al 1) == "$PODA" ]]; }
-_a2() { [[ $(_al 2) == "$CRITN" ]]; }
-_a3() { [[ $(_al 3) == "$WFILE" ]]; }
-_a4() { [[ $(_al 4) == "$SIMG" ]]; }
-_a5() { [[ $(_al 5) == "$(_crit_ns)" ]]; }
-_a6() { [[ $(_al 6) == "$EARLY" ]]; }
+_crit_ns() { ( cd "$W" && jq -rs '[.[] | select(.priority == "Critical") | .output_fields["k8s.ns.name"]] | unique | join(",")' falco-alerts.json ); }
+_c() { [[ $(_al "$1") == "$2" ]]; }
+_pos() { local n=0 it; for it in shell crit wfile simg critns early nw shn; do has REQ "$it" || continue; n=$((n + 1)); [[ $it == "$1" ]] && { echo "$n"; return; }; done; }
+_cn() { [[ $(_al "$1") == "$(_crit_ns)" ]]; }
 q_check() {
-  chk 2 "line 1: busiest shell pod in $NS" _a1
-  chk 1 "line 2: number of Critical alerts" _a2
-  chk 2 "line 3: file written by $WPOD" _a3
-  chk 2 "line 4: image that read /etc/shadow in $NS" _a4
-  chk 1 "line 5: namespaces with Critical alerts" _a5
-  chk 2 "line 6: earliest alert of $WPOD" _a6
+  has REQ shell && chk 2 "busiest shell pod in $NS" _c "$(_pos shell)" "$PODA"
+  has REQ crit && chk 1 "number of Critical alerts" _c "$(_pos crit)" "$CRITN"
+  has REQ wfile && chk 2 "file written by $WPOD" _c "$(_pos wfile)" "$WFILE"
+  has REQ simg && chk 2 "image that read /etc/shadow in $NS" _c "$(_pos simg)" "$SIMG"
+  has REQ critns && chk 1 "namespaces with Critical alerts" _cn "$(_pos critns)"
+  has REQ early && chk 2 "earliest alert of $WPOD" _c "$(_pos early)" "$EARLY"
+  has REQ nw && chk 2 "distinct pods writing below /etc in $NS" _c "$(_pos nw)" "$((NW + 1))"
+  has REQ shn && chk 1 "shell alerts of $PODA" _c "$(_pos shn)" "$SHN"
 }
 
 q_solution() {
   cat <<EOF
 cd $W
-jq -rs '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.ns.name"]=="$NS")] | group_by(.output_fields["k8s.pod.name"]) | max_by(length) | .[0].output_fields["k8s.pod.name"]' falco-alerts.json
+jq -rs '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.ns.name"]=="$NS")] | group_by(.output_fields["k8s.pod.name"]) | map({p: .[0].output_fields["k8s.pod.name"], n: length}) | max_by(.n)' falco-alerts.json
 jq -s '[.[] | select(.priority=="Critical")] | length' falco-alerts.json
 jq -r 'select(.rule=="Write below etc" and .output_fields["k8s.pod.name"]=="$WPOD") | .output_fields["fd.name"]' falco-alerts.json
 jq -r 'select(.output_fields["fd.name"]=="/etc/shadow" and .output_fields["k8s.ns.name"]=="$NS") | .output_fields["container.image.repository"]' falco-alerts.json
 jq -rs '[.[] | select(.priority=="Critical") | .output_fields["k8s.ns.name"]] | unique | join(",")' falco-alerts.json
 jq -rs '[.[] | select(.output_fields["k8s.pod.name"]=="$WPOD") | .time] | sort | .[0]' falco-alerts.json
-# answers: $PODA / $CRITN / $WFILE / $SIMG / (namespaces) / $EARLY
+jq -s '[.[] | select(.rule=="Write below etc" and .output_fields["k8s.ns.name"]=="$NS") | .output_fields["k8s.pod.name"]] | unique | length' falco-alerts.json
+jq -s '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.pod.name"]=="$PODA")] | length' falco-alerts.json
+# this run asks: $REQ     answers: shell=$PODA crit=$CRITN wfile=$WFILE simg=$SIMG critns=(namespaces) early=$EARLY nw=$((NW + 1)) shn=$SHN
 EOF
 }
