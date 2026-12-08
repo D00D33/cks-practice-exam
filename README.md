@@ -28,7 +28,7 @@ A randomized, timed, auto-graded **CKS (Certified Kubernetes Security Specialist
 
 ```bash
 git clone https://github.com/D00D33/cks-practice-exam && cd cks-practice-exam
-sudo ./install.sh                # jq, trivy, kube-bench, apparmor-utils, etcdctl (add --with-falco for Falco)
+sudo ./install.sh                # jq, trivy, kube-bench, apparmor-utils, etcdctl, Falco (skip with --no-falco)
 sudo cks-exam start              # 17 questions, 120 minutes
 ```
 

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Prepare an existing kubeadm cluster (run on the control-plane node, as root) for cks-exam.
-#   sudo ./install.sh [--with-falco] [--no-untaint] [--no-tools]
-# Installs: jq, openssl, apparmor-utils, etcd-client, trivy, kube-bench, (optional) falco,
+#   sudo ./install.sh [--no-falco] [--no-untaint] [--no-tools]
+# Installs: jq, openssl, apparmor-utils, etcd-client, trivy, kube-bench, falco (--no-falco to skip),
 # allows scheduling on the control plane, and links `cks-exam` into /usr/local/bin.
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 
-WITH_FALCO=0; UNTAINT=1; TOOLS=1
+WITH_FALCO=1; UNTAINT=1; TOOLS=1
 for a in "$@"; do case $a in
   --with-falco) WITH_FALCO=1 ;;
+  --no-falco) WITH_FALCO=0 ;;
   --no-untaint) UNTAINT=0 ;;
   --no-tools) TOOLS=0 ;;
   -h|--help) sed -n '2,5p' "${BASH_SOURCE[0]}"; exit 0 ;;
@@ -64,7 +65,7 @@ if ((TOOLS)); then
       rm -f /etc/apt/sources.list.d/falcosecurity.list
       ver=$(curl -fsSL https://api.github.com/repos/falcosecurity/falco/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"([0-9][^"]*)".*/\1/')
       ver=${ver:-0.41.0}
-      if curl -fsSL "https://download.falco.org/packages/bin/x86_64/falco-${ver}-x86_64.tar.gz" -o /tmp/falco.tgz \
+      if curl -fsSL "https://download.falco.org/packages/bin/$(uname -m)/falco-${ver}-$(uname -m).tar.gz" -o /tmp/falco.tgz \
          && tar -xzf /tmp/falco.tgz --strip-components=1 -C /; then
         echo "falco $ver unpacked into /"
       else
