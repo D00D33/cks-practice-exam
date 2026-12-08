@@ -83,7 +83,11 @@ wait_for() {
 
 api_ready() { kubectl --request-timeout=5s get --raw /readyz >/dev/null 2>&1; }
 # Wait for the API server to go down/up after a static-pod manifest edit.
-wait_apiserver() { sleep "${1:-25}"; wait_for 240 api_ready; }
+wait_apiserver() {   # kubelet notices a manifest change within ~20 s: wait for the API to go down (max N s), then for it to come back
+  [[ -n ${CKS_FAST:-} ]] && return 0
+  local i; for ((i = 0; i < ${1:-60}; i++)); do api_ready || break; sleep 1; done
+  wait_for 240 api_ready
+}
 
 # ---- backups of node files a question edits (restored by `cks-exam reset`) ----
 backup_file() {

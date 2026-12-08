@@ -146,6 +146,33 @@ select_topic() {
   shuffle SELECTED
 }
 
+
+# why_unavailable ID -> the check of q_available that failed (last command traced before it returned non-zero)
+why_unavailable() {
+  local out; out=$( cd "$ROOT" && bash -c 'source lib/common.sh; source "questions/$1.sh"; set -x; q_available' _ "$1" 2>&1 | grep -E '^\++ ' | tail -n 1 )
+  out=${out#+* }
+  echo "${out:-q_available returned false}"
+}
+
+cmd_doctor() {
+  local t id why
+  echo "Tools on this node:"
+  for t in kubectl jq openssl trivy bom kube-bench etcdctl hexdump crictl apparmor_parser aa-status falco curl; do
+    if command -v "$t" >/dev/null; then printf '  ok       %s\n' "$t"; else printf '  MISSING  %s\n' "$t"; fi
+  done
+  echo; echo "AppArmor in the kernel (needed by the AppArmor questions):"
+  if [[ -d /sys/kernel/security/apparmor ]]; then echo "  enabled"; else
+    echo "  NOT enabled: /sys/kernel/security/apparmor does not exist (module parameter: $(cat /sys/module/apparmor/parameters/enabled 2>/dev/null || echo n/a))."
+    echo "  Installing apparmor-utils cannot fix that - the kernel of this VM must run AppArmor (stock Ubuntu cloud images do; some sandboxes/containers do not)."
+    echo "  Check: cat /sys/kernel/security/lsm   (must contain 'apparmor'),  aa-status"
+  fi
+  echo; list_available
+  echo "Questions available: ${#AVAIL[@]}   unavailable: ${#SKIPPED[@]}"
+  for id in "${SKIPPED[@]}"; do why=$(why_unavailable "$id"); printf '  %-28s needs: %s\n' "$id" "$why"; done
+  ((${#SKIPPED[@]})) || echo "  (everything is available)"
+  echo; echo "Fix missing tools with: sudo ./install.sh   (it never aborts on one failed download; re-run after fixing the network)"
+}
+
 cmd_topics() {
   list_available; local id dom t; declare -A cnt=() dn=()
   for id in "${AVAIL[@]}"; do dom=$(qinfo "$id" domain); dn[$dom]=$(( ${dn[$dom]:-0} + 1 )); for t in $(qinfo "$id" topics); do cnt[$t]=$(( ${cnt[$t]:-0} + 1 )); done; done
@@ -207,7 +234,15 @@ cmd_start() {
     select_questions "$seed"
     ((${#SELECTED[@]} == EXAM_SIZE)) || warn "only ${#SELECTED[@]} questions available (wanted $EXAM_SIZE) - run ./install.sh to add tools"
   fi
-  ((${#SKIPPED[@]})) && warn "unavailable on this node (missing tools): ${SKIPPED[*]}"
+  if [[ -n $topic ]]; then   # a drill only mentions skipped questions that match its topic
+    local sk=() want_t; want_t=$(topic_normalize "$topic")
+    for id in "${SKIPPED[@]}"; do
+      local tps=" $(qinfo "$id" topics) $(qinfo "$id" domain | tr 'A-Z' 'a-z') " t2
+      for t2 in ${want_t//,/ }; do [[ $tps == *" $t2 "* ]] && { sk+=("$id"); break; }; done
+    done
+    SKIPPED=("${sk[@]}")
+  fi
+  ((${#SKIPPED[@]})) && warn "unavailable on this node: ${SKIPPED[*]}   (cks-exam doctor shows why)"
   printf '%s\n' "${SELECTED[@]}" > "$STATE/questions"
   { echo "SEED=$seed"; echo "MINUTES=$minutes"; echo "START_TS=$(date +%s)"; echo "PRACTICE=$practice"; echo "SUBMITTED=0"; echo "TOPIC=${topic:-}"; } > "$STATE/exam.env"
 
@@ -220,6 +255,7 @@ cmd_start() {
     q_params
     W=$WORK_BASE/${TAG:-none}
     save_params "$n"
+    printf '  [%2d/%d] preparing: %s\n' "$n" "${#SELECTED[@]}" "$TITLE"
     if ( q_setup ) >> "$STATE/setup.log" 2>&1; then printf '  [%2d/%d] ready\n' "$n" "${#SELECTED[@]}"
     else printf '  [%2d/%d] setup reported errors (see %s)\n' "$n" "${#SELECTED[@]}" "$STATE/setup.log"; fi
   done
@@ -435,6 +471,7 @@ cks-exam - randomized CKS practice exam (17 questions, 120 min, auto-graded)
   start [--seed N] [--minutes M] [--practice] [--force]
   drill TOPIC [--count 5] [--seed N] [--minutes M] [--strict]   5 questions on one topic (practice mode unless --strict)
   topics                    list the topics you can drill
+  doctor                    which tools/questions are unavailable on this node, and why
   list | q N | time | submit [--yes] | report | reset
   check N / solution N      (practice mode, solutions also unlock after submit)
 EOF
@@ -450,6 +487,7 @@ case $cmd in
          [[ -n $t ]] || die "usage: cks-exam drill TOPIC [--count N] ... (cks-exam topics lists them)"
          cmd_start --topic "$t" "$@" ;;
   topics) cmd_topics ;;
+  doctor) cmd_doctor ;;
   list|ls|status) cmd_list ;;
   q|question) cmd_q "$@" ;;
   time) cmd_time ;;

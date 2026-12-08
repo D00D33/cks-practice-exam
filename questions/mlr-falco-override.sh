@@ -10,10 +10,13 @@ FALCO_DEFAULT=/etc/falco/falco_rules.yaml
 
 # TR (rule to customise) and DIS (rule to disable) are two different default rules.
 # REQ: 4 of 6 requirements: prio out exn dis file json
-q_available() { command -v falco >/dev/null && grep -q 'rule: Terminal shell in container' "$FALCO_DEFAULT" && grep -q 'rule: Write below etc' "$FALCO_DEFAULT" && grep -q 'rule: Read sensitive file untrusted' "$FALCO_DEFAULT"; }
+# default rules this question may customise / disable; only those present in the node's own ruleset are used
+FALCO_RULES=("Terminal shell in container" "Write below etc" "Read sensitive file untrusted" "Write below root" "Write below binary dir" "Run shell untrusted" "Launch Privileged Container" "Contact K8S API Server From Container" "Delete or rename shell history" "Clear Log Activities")
+_cands() { local r; for r in "${FALCO_RULES[@]}"; do if [[ ! -f $FALCO_DEFAULT ]] || grep -qE "^- rule: $r\$" "$FALCO_DEFAULT"; then echo "$r"; fi; done; }
+q_available() { command -v falco >/dev/null && [[ -f $FALCO_DEFAULT ]] && (( $(_cands | wc -l) >= 2 )); }
 
 q_params() {
-  local r=("Terminal shell in container" "Write below etc" "Read sensitive file untrusted"); shuffle r
+  local r=(); mapfile -t r < <(_cands); shuffle r
   hex TAG 4; TR=${r[0]}; DIS=${r[1]}
   pick PRIO WARNING ERROR CRITICAL; pick IMG nginx redis busybox alpine; EXN=trusted_image_$TAG
   pick LOG "/var/log/falco-$TAG.log" "/var/log/falco/alerts-$TAG.log" "/tmp/falco-alerts-$TAG.log"

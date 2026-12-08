@@ -70,13 +70,24 @@ install_kube_bench() {
   rm -rf "$tmp"; kube-bench version 2>&1 | head -1
 }
 
+# The falco deb's post-install script builds a kernel driver (needs kernel headers) and fails without them, which leaves the
+# package half-configured and breaks EVERY later apt-get call. We only need falco to validate rule files, so skip the driver.
+export FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=none FALCOCTL_ENABLED=no
+repair_falco_dpkg() {
+  dpkg -s falco 2>/dev/null | grep -q '^Status: install ok installed' && return 0
+  [[ -x /usr/bin/falco ]] || return 1
+  echo "falco is half-configured (driver build failed) - skipping its driver post-install"
+  if [[ -f /var/lib/dpkg/info/falco.postinst ]]; then printf '#!/bin/sh\nexit 0\n' > /var/lib/dpkg/info/falco.postinst; fi
+  dpkg --configure -a || return 1
+}
+
 install_falco() {
   # 1) apt package. 2) fallback: static tarball (the built-in modern-eBPF probe needs no kernel module or dkms)
   if fetch https://falco.org/repo/falcosecurity-packages.asc /tmp/falco.asc \
      && gpg --batch --yes --dearmor -o /usr/share/keyrings/falco-archive-keyring.gpg /tmp/falco.asc \
      && echo "deb [signed-by=/usr/share/keyrings/falco-archive-keyring.gpg] https://download.falco.org/packages/deb stable main" > /etc/apt/sources.list.d/falcosecurity.list \
      && apt-get update -y \
-     && DEBIAN_FRONTEND=noninteractive FALCO_FRONTEND=noninteractive FALCO_DRIVER_CHOOSER=none FALCOCTL_ENABLED=no apt-get install -y falco; then
+     && { DEBIAN_FRONTEND=noninteractive apt-get install -y falco || repair_falco_dpkg; }; then
     :
   else
     echo "falco apt install failed - trying the static tarball"
@@ -95,6 +106,7 @@ if ((TOOLS)); then
   say "Packages"
   if command -v apt-get >/dev/null; then
     export DEBIAN_FRONTEND=noninteractive
+    repair_falco_dpkg || true      # a falco left half-installed by an earlier run would make every apt-get below fail
     apt-get update -y || warn "apt-get update reported errors (a broken repository?) - continuing with what is installed"
     apt-get install -y jq openssl curl ca-certificates apparmor apparmor-utils etcd-client python3 iproute2 gnupg || warn "some packages could not be installed - see the tool check at the end"
     command -v hexdump >/dev/null || apt-get install -y bsdextrautils || apt-get install -y bsdmainutils || warn "hexdump missing - the etcd hexdump part of the encryption question will be skipped"

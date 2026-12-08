@@ -195,6 +195,7 @@ DESC="same seed reproduces the same exam"; "$EX" start --seed 5 >/dev/null 2>&1;
 "$EX" start --seed 5 >/dev/null 2>&1; l2=$("$EX" list | tail -n +2 | sed 's/^ *[0-9]*\. //'); "$EX" reset >/dev/null 2>&1; t test "$l1" == "$l2"
 
 echo "== drill mode (5 questions on one topic)"
+DESC="doctor explains unavailable questions"; t bash -c "'$EX' doctor | grep -q 'unavailable:'"
 DESC="topics lists rbac"; t bash -c "'$EX' topics | grep -q '^ *rbac '"
 out=$("$EX" drill rbac --seed 3 2>&1); rc=$?
 DESC="drill rbac starts (rc=$rc)"; t test $rc -eq 0
