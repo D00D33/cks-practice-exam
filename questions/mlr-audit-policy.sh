@@ -2,8 +2,9 @@
 TITLE="Enable Kubernetes API audit logging with a rule-ordered policy"
 DOMAIN=MLR
 POINTS=11
+EXCL=audit
 PARAMS=(TAG NS LOGDIR LOGFILE AGE BACKUP)
-STUDY=("Auditing|https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/" "Audit policy reference|https://kubernetes.io/docs/reference/config-api/apiserver-audit.v1/")
+STUDY=("Auditing|https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/" "Audit policy reference|https://kubernetes.io/docs/reference/config-api/apiserver-audit.v1/" "kube-apiserver flags (audit)|https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/" "Static Pods (editing the manifest)|https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/")
 APISERVER=/etc/kubernetes/manifests/kube-apiserver.yaml
 POLICY=/etc/kubernetes/audit/policy.yaml
 

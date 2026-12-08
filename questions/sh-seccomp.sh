@@ -3,7 +3,7 @@ TITLE="Seccomp: block a syscall for one Deployment, default-harden another"
 DOMAIN=SH
 POINTS=9
 PARAMS=(TAG NS DA DB DC PROF BLOCK)
-STUDY=("Restrict syscalls with seccomp|https://kubernetes.io/docs/tutorials/security/seccomp/" "Seccomp profile fields|https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#security-context")
+STUDY=("Restrict syscalls with seccomp|https://kubernetes.io/docs/tutorials/security/seccomp/" "Configure a Security Context (seccomp)|https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-seccomp-profile-for-a-container" "Seccomp profile fields|https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#security-context")
 SECCOMP_DIR=/var/lib/kubelet/seccomp/profiles
 
 q_params() {

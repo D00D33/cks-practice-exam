@@ -48,7 +48,8 @@ for f in "$ROOT"/questions/*.sh; do
   id=$(basename "$f" .sh); n=$((n + 1))
   out=$(qtest "$id" 2>&1) && ok "$id" || { bad "$id"; echo "$out" | sed 's/^/        /'; }
 done
-DESC="bank has >= 24 questions ($n)"; t test "$n" -ge 24
+DESC="bank has >= 29 questions ($n)"; t test "$n" -ge 29
+for f in "$ROOT"/questions/*.sh; do ( source "$f"; (( ${#STUDY[@]} >= 2 )) && [[ ${STUDY[0]} == *"|https://"* ]] ) || { bad "$(basename "$f"): needs >= 2 STUDY links"; }; done
 
 echo "== selection"
 source "$ROOT/bin/cks-exam"
@@ -62,6 +63,7 @@ DESC="different seed -> different exam"; t test "${A[*]}" != "${C[*]}"
 declare -A cnt=(); for id in "${A[@]}"; do d=$(qinfo "$id" domain); cnt[$d]=$(( ${cnt[$d]:-0} + 1 )); done
 DESC="domain quotas 2/3/3/3/3/3"; t test "${cnt[CS]}${cnt[CH]}${cnt[SH]}${cnt[MMV]}${cnt[SC]}${cnt[MLR]}" == 233333
 declare -A union=(); for s in $(seq 1 20); do select_questions $s; for id in "${SELECTED[@]}"; do union[$id]=1; done; done
+DESC="the two audit questions never share an exam"; ok_=1; for s in $(seq 1 40); do select_questions $s; c=0; for id in "${SELECTED[@]}"; do [[ $id == mlr-audit-policy* ]] && c=$((c+1)); done; ((c <= 1)) || ok_=0; done; t test $ok_ -eq 1
 DESC="30 seeds cover the whole bank (${#union[@]}/$n)"; t test ${#union[@]} -eq "$n"
 
 echo "== grading logic on the questions that run offline"
@@ -100,6 +102,18 @@ solve_mlr-audit-log-analysis() {
   } | tr -d '\r' > "$W/answers.txt"
   [[ $(wc -l < "$W/answers.txt") == 6 ]] || { echo "jq produced $(wc -l < "$W/answers.txt") answers"; return 1; }
 }
+solve_mlr-falco-log-analysis() {
+  cd "$W" || return 1; local f=falco-alerts.json
+  [[ $(wc -l < "$f") -gt 200 ]] || { echo "log too short"; return 1; }
+  { jq -rs '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.ns.name"]=="'$NS'")] | group_by(.output_fields["k8s.pod.name"]) | sort_by(-length) | .[0][0].output_fields["k8s.pod.name"]' "$f"
+    jq -s '[.[] | select(.priority=="Critical")] | length' "$f"
+    jq -r 'select(.rule=="Write below etc" and .output_fields["k8s.pod.name"]=="'$WPOD'") | .output_fields["fd.name"]' "$f"
+    jq -r 'select(.output_fields["fd.name"]=="/etc/shadow" and .output_fields["k8s.ns.name"]=="'$NS'") | .output_fields["container.image.repository"]' "$f"
+    jq -rs '[.[] | select(.priority=="Critical") | .output_fields["k8s.ns.name"]] | unique | join(",")' "$f"
+    jq -rs '[.[] | select(.output_fields["k8s.pod.name"]=="'$WPOD'") | .time] | sort | .[0]' "$f"
+  } | tr -d '\r' > "$W/answers.txt"
+  [[ $(wc -l < "$W/answers.txt") == 6 ]] || { echo "jq produced $(wc -l < "$W/answers.txt") answers"; cat "$W/answers.txt"; return 1; }
+}
 solve_sc-static-analysis() {
   sed -i -e "s/^FROM .*/FROM $BASE:22.04/" -e "/^ENV /d" -e "s#^ADD https.*#COPY app.tar.gz /app/#" -e "s/^USER root/USER 10001/" "$W/Dockerfile"
   printf '.git\n.env\n*.pem\n' > "$W/.dockerignore"
@@ -121,7 +135,7 @@ spec:
 YAML
 }
 for s in 7 99 2024; do
-  for id in cs-verify-binaries mlr-audit-log-analysis sc-static-analysis; do
+  for id in cs-verify-binaries mlr-audit-log-analysis mlr-falco-log-analysis sc-static-analysis; do
     out=$(offline "$id" "$s" 2>&1) && ok "$id seed $s: fails untouched, passes solved" || { bad "$id seed $s"; echo "$out" | sed 's/^/        /'; }
   done
 done

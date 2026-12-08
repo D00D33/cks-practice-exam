@@ -20,7 +20,7 @@ q_unset() {
   local p
   for p in "${PARAMS[@]:-}"; do [[ -n $p ]] && unset "$p"; done
   unset -f q_params q_setup q_task q_check q_solution q_cleanup q_available 2>/dev/null
-  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES
+  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES EXCL
 }
 
 load_q() { # load_q N  -> sources question N and its saved parameters
@@ -41,6 +41,7 @@ qinfo() { # qinfo ID domain|avail  (subshell: does not pollute the runner)
   ( q_unset; source "$ROOT/questions/$1.sh"
     case $2 in
       domain) echo "$DOMAIN" ;;
+      excl) echo "${EXCL:-}" ;;
       avail) [[ -n ${CKS_ASSUME_AVAILABLE:-} ]] || ! declare -F q_available >/dev/null || q_available ;;
     esac )
 }
@@ -61,16 +62,23 @@ select_questions() { # select_questions SEED -> fills SELECTED (domain quotas, s
     dom=$(qinfo "$id" domain)
     pool[$dom]+="$id "
   done
+  declare -A used_excl=(); local ex cnt
   for d in "${DOMAINS[@]}"; do
     read -ra arr <<< "${pool[$d]:-}"
     shuffle arr
+    cnt=0
     for ((i = 0; i < ${#arr[@]}; i++)); do
-      if ((i < QUOTA[$d])); then chosen+=("${arr[i]}"); else leftovers+=("${arr[i]}"); fi
+      ex=$(qinfo "${arr[i]}" excl)
+      if [[ -n $ex && -n ${used_excl[$ex]:-} ]]; then continue; fi   # questions that edit the same thing never appear together
+      if ((cnt < QUOTA[$d])); then chosen+=("${arr[i]}"); cnt=$((cnt + 1)); [[ -n $ex ]] && used_excl[$ex]=1
+      else leftovers+=("${arr[i]}"); fi
     done
   done
   shuffle leftovers
   while ((${#chosen[@]} < EXAM_SIZE && ${#leftovers[@]} > 0)); do
-    chosen+=("${leftovers[0]}"); leftovers=("${leftovers[@]:1}")
+    ex=$(qinfo "${leftovers[0]}" excl)
+    if [[ -z $ex || -z ${used_excl[$ex]:-} ]]; then chosen+=("${leftovers[0]}"); [[ -n $ex ]] && used_excl[$ex]=1; fi
+    leftovers=("${leftovers[@]:1}")
   done
   shuffle chosen
   SELECTED=("${chosen[@]}")
@@ -174,12 +182,23 @@ highlight() {
   CKS_HL="$alt" perl -pe 'BEGIN { my @v = map { quotemeta } split /\n/, $ENV{CKS_HL}; $re = join "|", @v } s/(?<![\w-])($re)(?![\w-])/\e[1;36m$1\e[0m/g'
 }
 
+print_docs() { # clickable links (OSC 8 in a terminal that supports it, plain URLs otherwise)
+  ((${#STUDY[@]})) || return 0
+  echo "Docs you may open in the real exam:"
+  local s t u
+  for s in "${STUDY[@]}"; do
+    t=${s%%|*}; u=${s#*|}
+    if [[ -t 1 && -z ${NO_COLOR:-} ]]; then printf '  - %s: \e]8;;%s\e\\%s\e]8;;\e\\\n' "$t" "$u" "$u"; else printf '  - %s: %s\n' "$t" "$u"; fi
+  done
+}
+
 cmd_q() {
   need_exam; local n=${1:-}; [[ $n =~ ^[0-9]+$ ]] || die "usage: cks-exam q N"
   load_q "$n"
   local left; left=$(remaining)
   echo "=== Question $n/$(wc -l < "$STATE/questions")  [${DOMAIN_NAME[$DOMAIN]}]  $POINTS points   (time left $(fmt "$left")) ==="
   echo; q_task | highlight; echo
+  print_docs; echo
 }
 
 cmd_time() { need_exam; local r; r=$(remaining); if ((r > 0)); then echo "Time left: $(fmt "$r")"; else echo "TIME IS UP ($(fmt $((-r))) over). Submit when ready."; fi; }

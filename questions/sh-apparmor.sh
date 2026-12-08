@@ -3,7 +3,7 @@ TITLE="Repair, load and enforce an AppArmor profile"
 DOMAIN=SH
 POINTS=8
 PARAMS=(TAG NS POD PROF DIR ERR)
-STUDY=("AppArmor in Kubernetes|https://kubernetes.io/docs/tutorials/security/apparmor/" "apparmor_parser / aa-status|https://manpages.ubuntu.com/manpages/jammy/man8/apparmor_parser.8.html")
+STUDY=("AppArmor in Kubernetes|https://kubernetes.io/docs/tutorials/security/apparmor/" "AppArmor profile language (upstream wiki)|https://gitlab.com/apparmor/apparmor/-/wikis/AppArmor_Core_Policy_Reference" "apparmor_parser / aa-status|https://manpages.ubuntu.com/manpages/jammy/man8/apparmor_parser.8.html")
 
 q_available() { command -v apparmor_parser >/dev/null && command -v aa-status >/dev/null && [[ -d /sys/kernel/security/apparmor ]]; }
 
@@ -50,8 +50,8 @@ _aa_applied() {
     or any(.spec.containers[]?; .securityContext.appArmorProfile.type == "Localhost" and .securityContext.appArmorProfile.localhostProfile == $p)'
 }
 _aa_running() { pod_running "$NS" "$POD" && [[ $(k -n "$NS" get pod "$POD" -o jsonpath='{.spec.nodeName}') == "$(NODE_NAME)" ]]; }
-_aa_tmp() { ! k -n "$NS" exec "$POD" -- sh -c 'echo x > /tmp/probe'; }
-_aa_dir() { ! k -n "$NS" exec "$POD" -- sh -c "echo x > $DIR/probe"; }
+_aa_tmp() { pod_running "$NS" "$POD" && ! k -n "$NS" exec "$POD" -- sh -c 'echo x > /tmp/probe'; }
+_aa_dir() { pod_running "$NS" "$POD" && ! k -n "$NS" exec "$POD" -- sh -c "echo x > $DIR/probe"; }
 _aa_free() { pod_running "$NS" "$POD-free" && k -n "$NS" exec "$POD-free" -- sh -c 'echo x > /tmp/probe' &&
   ! k -n "$NS" get pod "$POD-free" -o json | grep -qi apparmor; }
 q_check() {
