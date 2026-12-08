@@ -35,3 +35,7 @@ Rules:
 - Add at least one trap that careful reading avoids: a decoy with the same name elsewhere, a sibling object that must stay untouched, a negative requirement ("only", "not", "do not modify"), an ordering rule, a value that must be read from the cluster.
 - Ask for evidence files where it makes sense and compute the expected answer from the live state or the generated data at check time.
 - Keep the exam solvable in about 6-8 minutes per question; long solutions belong in `q_solution`, with the traps called out in comments.
+
+## Trap questions (not busywork)
+
+Prefer one hidden consequence over more typing: a fix that breaks something else unless a second change is made (read-only rootfs -> writable /tmp; restricted namespace + quota -> limits on init containers too), a shared object where the obvious change hurts a neighbour, an AND-vs-OR structure, a value that must be read from the cluster. The task states the goal and constraints, never the hidden fix; the grader checks the constraint ("namespace labels unchanged") and the behaviour ("the page is served").
