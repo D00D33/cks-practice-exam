@@ -20,7 +20,7 @@ q_unset() {
   local p
   for p in "${PARAMS[@]:-}"; do [[ -n $p ]] && unset "$p"; done
   unset -f q_params q_setup q_task q_check q_solution q_cleanup q_available 2>/dev/null
-  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES EXCL TOOLS TOPICS
+  unset TITLE DOMAIN POINTS STUDY PARAMS REQUIRES EXCL TOOLS TOPICS HILITE
 }
 
 load_q() { # load_q N  -> sources question N and its saved parameters
@@ -300,10 +300,11 @@ highlight() {
   for p in "${PARAMS[@]}"; do
     [[ $p == TAG ]] && continue; v=${!p:-}; ((${#v} >= 3)) && vals+=("$v")
   done
-  local av at
+  local av at pl   # av: parameter values, at: tool names, pl: HILITE literals of the question (paths like /dev/shm, capability names) - never matched inside a longer path
   av=$(printf '%s\n' "${vals[@]:-}" | awk 'NF{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq)
   at=$(printf '%s\n' "${tools[@]}" | awk 'NF{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq)
-  CKS_HL="$av" CKS_TL="$at" perl -pe 'BEGIN { my @v = map { quotemeta } grep { length } split /\n/, $ENV{CKS_HL}; my @t = map { quotemeta } grep { length } split /\n/, $ENV{CKS_TL}; $rt = join "|", @t; $all = join "|", (@t, @v) } s/(?<![\w-])($all)(?![\w-])/ my $m = $1; ($m =~ m{^(?:$rt)$}) ? "\e[1;33m$m\e[0m" : "\e[1;36m$m\e[0m" /ge'
+  pl=$(printf '%s\n' "${HILITE[@]:-}" | awk 'NF{print length($0) "\t" $0}' | sort -rn | cut -f2- | uniq)
+  CKS_HL="$av" CKS_TL="$at" CKS_PL="$pl" perl -pe 'BEGIN { my @v = map { quotemeta } grep { length } split /\n/, $ENV{CKS_HL}; my @t = map { quotemeta } grep { length } split /\n/, $ENV{CKS_TL}; my @l = map { quotemeta } grep { length } split /\n/, $ENV{CKS_PL}; $rt = join "|", @t; $all = join "|", (@t, @v); $pl = @l ? join("|", @l) : "(?!)" } s/(?<![\w-])($all)(?![\w-])|(?<![\w\/-])($pl)(?![\w\/-])/ my $m = defined $1 ? $1 : $2; ($m =~ m{^(?:$rt)$}) ? "\e[1;33m$m\e[0m" : "\e[1;36m$m\e[0m" /ge'
 }
 
 print_tools() {

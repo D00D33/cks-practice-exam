@@ -128,3 +128,59 @@ pickset() {
   _ps_out="${_ps_res[*]}"
 }
 has() { [[ " ${!1} " == *" $2 "* ]]; }   # has VARNAME item
+
+# ---- AppArmor restriction catalogue shared by the kernel-free AppArmor questions (sh-apparmor-static, sh-apparmor-fix-profile)
+# Each key is one thing a profile must deny. aa_params draws the values and REQ (3 keys); aa_say = the sentence for the task,
+# aa_rule = the profile rule, aa_wrong = a plausible but wrong rule (for planted faults), aa_re = ERE that accepts any correct spelling.
+AA_KEYS=(wdir rfile cap shm etcw xdir rdir netraw ptrace mount procw)
+aa_params() {
+  pick WDIR /var/tmp /var/log /home /root /srv /opt; pick WDIR2 /mnt /media /usr/local
+  pick RFILE /etc/passwd /etc/group /etc/hosts /etc/hostname /etc/shells; pick RFILE2 /etc/fstab /etc/issue /etc/motd
+  pick CAP chown setuid setgid dac_override kill mknod fowner; pick CAP2 sys_nice net_raw sys_chroot audit_write
+  pick XDIR /tmp /var/tmp /dev/shm /home; pick XDIR2 /opt /srv /mnt
+  pick RDIR /root /home /var/log /etc/ssl; pick RDIR2 /srv /mnt /media
+  local r=("${AA_KEYS[@]}"); shuffle r; REQ="${r[0]} ${r[1]} ${r[2]}"
+}
+aa_say() {
+  case $1 in
+    wdir) echo "no writing anywhere below $WDIR";; rfile) echo "no reading of the file $RFILE";;
+    cap) echo "the Linux capability $CAP is denied";; shm) echo "no writing anywhere below /dev/shm";;
+    etcw) echo "no writing anywhere below /etc";; xdir) echo "no program below $XDIR may be executed";;
+    rdir) echo "no reading anywhere below $RDIR";; netraw) echo "no raw IPv4 sockets (SOCK_RAW) can be created";;
+    ptrace) echo "ptrace is denied (no tracing of other processes)";; mount) echo "mounting filesystems is denied";;
+    procw) echo "no writing anywhere below /proc/sys";;
+  esac
+}
+aa_rule() {
+  case $1 in
+    wdir) echo "deny $WDIR/** w";; rfile) echo "deny $RFILE r";; cap) echo "deny capability $CAP";;
+    shm) echo "deny /dev/shm/** w";; etcw) echo "deny /etc/** w";; xdir) echo "deny $XDIR/** x";;
+    rdir) echo "deny $RDIR/** r";; netraw) echo "deny network inet raw";; ptrace) echo "deny ptrace";;
+    mount) echo "deny mount";; procw) echo "deny /proc/sys/** w";;
+  esac
+}
+aa_wrong() {
+  case $1 in
+    wdir) echo "deny $WDIR2/** w";; rfile) echo "deny $RFILE2 r";; cap) echo "deny capability $CAP2";;
+    shm) echo "deny /dev/mqueue/** w";; etcw) echo "deny /etc/ssl/** w";; xdir) echo "deny $XDIR2/** x";;
+    rdir) echo "deny $RDIR2/** r";; netraw) echo "deny network inet stream";; ptrace) echo "deny signal";;
+    mount) echo "deny umount";; procw) echo "deny /sys/** w";;
+  esac
+}
+_AAP='[rwaxlkm]'
+aa_re() {
+  local s='[[:space:]]'
+  case $1 in
+    wdir) echo "deny$s+$WDIR/\\*\\*$s+$_AAP*w$_AAP*$s*,";;
+    rfile) echo "deny$s+$RFILE$s+$_AAP*r$_AAP*$s*,";;
+    cap) echo "deny$s+capability$s+$CAP$s*,";;
+    shm) echo "deny$s+/dev/shm/\\*\\*$s+$_AAP*w$_AAP*$s*,";;
+    etcw) echo "deny$s+/etc/\\*\\*$s+$_AAP*w$_AAP*$s*,";;
+    xdir) echo "deny$s+$XDIR/\\*\\*$s+$_AAP*x$_AAP*$s*,";;
+    rdir) echo "deny$s+$RDIR/\\*\\*$s+$_AAP*r$_AAP*$s*,";;
+    netraw) echo "deny$s+network$s+(inet6?$s+)?raw$s*,";;
+    ptrace) echo "deny$s+ptrace$s*,";;
+    mount) echo "deny$s+mount$s*,";;
+    procw) echo "deny$s+/proc/sys/\\*\\*$s+$_AAP*w$_AAP*$s*,";;
+  esac
+}

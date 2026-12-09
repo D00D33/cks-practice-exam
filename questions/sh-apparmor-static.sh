@@ -4,14 +4,15 @@ DOMAIN=SH
 TOOLS=(apparmor_parser)
 TOPICS=(apparmor)
 POINTS=12
-PARAMS=(TAG NS POD PROF PROF2 WDIR RFILE REQ FLV LVL FAULTS)
+PARAMS=(TAG NS POD PROF PROF2 WDIR RFILE WDIR2 RFILE2 CAP CAP2 XDIR XDIR2 RDIR RDIR2 REQ FLV LVL FAULTS)
+HILITE=(/dev/shm /etc /proc/sys)
 STUDY=("AppArmor in Kubernetes|https://kubernetes.io/docs/tutorials/security/apparmor/" "Pod securityContext appArmorProfile|https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#security-context" "AppArmor profile language (apparmor.d)|https://manpages.ubuntu.com/manpages/jammy/man5/apparmor.d.5.html" "apparmor_parser|https://manpages.ubuntu.com/manpages/jammy/man8/apparmor_parser.8.html")
 
 # Works on nodes WITHOUT AppArmor in the kernel (containers, sandboxes): nothing is loaded and no pod is created;
 # the grader parses the profile files and reads the manifest.
 q_available() { command -v apparmor_parser >/dev/null; }
 
-# REQ    = 3 of 5 restrictions (wdir rfile chown shm etcw), in this order
+# REQ    = 3 of 11 restrictions (see AA_KEYS in lib/common.sh), in this order
 # FLV    = second profile: complain (same restrictions, complain mode) | subset (enforce, only the FIRST restriction)
 # LVL    = where the manifest must set the profile: app (container "app" Localhost, "sidecar" RuntimeDefault) | pod (pod level for both containers)
 # FAULTS = 3 of 4 mistakes planted in pod.yaml: name (file name used as profile name) type (RuntimeDefault + localhostProfile)
@@ -19,38 +20,19 @@ q_available() { command -v apparmor_parser >/dev/null; }
 q_params() {
   hex TAG 4; pick NS vault sandbox locked; NS=$NS-$TAG; pick POD strict worker
   pick PROF "cks-strict-$TAG" "k8s-lock-$TAG"; PROF2=$PROF-second
-  pick WDIR /var/tmp /var/log /home /root; pick RFILE /etc/passwd /etc/group /etc/hosts
-  local r=(wdir rfile chown shm etcw); shuffle r; REQ="${r[0]} ${r[1]} ${r[2]}"
+  aa_params
   pick FLV complain subset; pick LVL app pod
   pickset FAULTS 3 name type annot side
 }
 
 q_setup() { mkdir -p "$W"; _pod_yaml "$FAULTS" > "$W/pod.yaml"; }
 
-_say() {
-  case $1 in
-    wdir) echo "no writing anywhere below $WDIR";; rfile) echo "no reading of the file $RFILE";;
-    chown) echo "the Linux capability chown is denied";; shm) echo "no writing anywhere below /dev/shm";;
-    etcw) echo "no writing anywhere below /etc";;
-  esac
-}
-_rule() {
-  case $1 in
-    wdir) echo "deny $WDIR/** w";; rfile) echo "deny $RFILE r";; chown) echo "deny capability chown";;
-    shm) echo "deny /dev/shm/** w";; etcw) echo "deny /etc/** w";;
-  esac
-}
+_say() { aa_say "$@"; }
+_rule() { aa_rule "$@"; }
+_wrong() { aa_wrong "$@"; }
+_re() { aa_re "$@"; }
 _first() { echo "${REQ%% *}"; }
 _P='[rwaxlkm]'
-_re() {   # extended regex that matches the deny rule for restriction $1 (any permission letter order, extra spaces)
-  case $1 in
-    wdir) echo "deny[[:space:]]+$WDIR/\\*\\*[[:space:]]+$_P*w$_P*[[:space:]]*,";;
-    rfile) echo "deny[[:space:]]+$RFILE[[:space:]]+$_P*r$_P*[[:space:]]*,";;
-    chown) echo "deny[[:space:]]+capability[[:space:]]+chown[[:space:]]*,";;
-    shm) echo "deny[[:space:]]+/dev/shm/\\*\\*[[:space:]]+$_P*w$_P*[[:space:]]*,";;
-    etcw) echo "deny[[:space:]]+/etc/\\*\\*[[:space:]]+$_P*w$_P*[[:space:]]*,";;
-  esac
-}
 
 # profile text: _prof_text NAME FLAGS RESTRICTION...
 _prof_text() {

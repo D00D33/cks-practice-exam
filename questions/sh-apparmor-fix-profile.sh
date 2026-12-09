@@ -4,52 +4,28 @@ DOMAIN=SH
 TOOLS=(apparmor_parser)
 TOPICS=(apparmor)
 POINTS=7
-PARAMS=(TAG PROF WDIR WDIR2 RFILE RFILE2 REQ FAULTS)
+PARAMS=(TAG PROF WDIR WDIR2 RFILE RFILE2 CAP CAP2 XDIR XDIR2 RDIR RDIR2 REQ FAULTS)
+HILITE=(/dev/shm /etc /proc/sys)
 STUDY=("AppArmor in Kubernetes|https://kubernetes.io/docs/tutorials/security/apparmor/" "AppArmor profile language (apparmor.d)|https://manpages.ubuntu.com/manpages/jammy/man5/apparmor.d.5.html" "apparmor_parser|https://manpages.ubuntu.com/manpages/jammy/man8/apparmor_parser.8.html")
 
 # Works without AppArmor in the kernel: the grader parses the file, nothing is loaded.
 q_available() { command -v apparmor_parser >/dev/null; }
 
-# REQ    = 3 of 5 restrictions (wdir rfile chown shm etcw) the profile must deny
+# REQ    = 3 of 11 restrictions (see AA_KEYS in lib/common.sh) the profile must deny
 # FAULTS = 3 of 6 problems planted in the draft: comma (a rule without its comma) include (misspelt #include) name (wrong profile name)
 #          complain (complain flag left on) extra (a deny that blocks normal work) wrongpath (the first restriction targets the wrong thing)
 q_params() {
   hex TAG 4; pick PROF "cks-strict-$TAG" "k8s-lock-$TAG"
-  pick WDIR /var/tmp /var/log /home /root; pick WDIR2 /opt /srv /mnt
-  pick RFILE /etc/passwd /etc/group /etc/hosts; pick RFILE2 /etc/hostname /etc/fstab /etc/shells
-  local r=(wdir rfile chown shm etcw); shuffle r; REQ="${r[0]} ${r[1]} ${r[2]}"
+  aa_params
   pickset FAULTS 3 comma include name complain extra wrongpath
 }
 
-_say() {
-  case $1 in
-    wdir) echo "no writing anywhere below $WDIR";; rfile) echo "no reading of the file $RFILE";;
-    chown) echo "the Linux capability chown is denied";; shm) echo "no writing anywhere below /dev/shm";;
-    etcw) echo "no writing anywhere below /etc";;
-  esac
-}
-_rule() {
-  case $1 in
-    wdir) echo "deny $WDIR/** w";; rfile) echo "deny $RFILE r";; chown) echo "deny capability chown";;
-    shm) echo "deny /dev/shm/** w";; etcw) echo "deny /etc/** w";;
-  esac
-}
-_wrong() {   # a plausible but wrong version of the rule
-  case $1 in
-    wdir) echo "deny $WDIR2/** w";; rfile) echo "deny $RFILE2 r";; chown) echo "deny capability chgrp";;
-    shm) echo "deny /dev/mqueue/** w";; etcw) echo "deny /etc/ssl/** w";;
-  esac
-}
 _P='[rwaxlkm]'
-_re() {
-  case $1 in
-    wdir) echo "deny[[:space:]]+$WDIR/\\*\\*[[:space:]]+$_P*w$_P*[[:space:]]*,";;
-    rfile) echo "deny[[:space:]]+$RFILE[[:space:]]+$_P*r$_P*[[:space:]]*,";;
-    chown) echo "deny[[:space:]]+capability[[:space:]]+chown[[:space:]]*,";;
-    shm) echo "deny[[:space:]]+/dev/shm/\\*\\*[[:space:]]+$_P*w$_P*[[:space:]]*,";;
-    etcw) echo "deny[[:space:]]+/etc/\\*\\*[[:space:]]+$_P*w$_P*[[:space:]]*,";;
-  esac
-}
+
+_say() { aa_say "$@"; }
+_rule() { aa_rule "$@"; }
+_wrong() { aa_wrong "$@"; }
+_re() { aa_re "$@"; }
 
 # _draft FAULTS : the profile text with the given problems planted (empty = a correct profile)
 _draft() {
