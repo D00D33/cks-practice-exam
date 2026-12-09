@@ -140,7 +140,7 @@ kubectl -n $NS run $POD --image=busybox:1.36 --overrides='{"spec":{"runtimeClass
 # do not touch $O1, $O2 and $O3 ($O3 keeps its own RuntimeClass)
 @@ _txt
 # list: $O3 already has a RuntimeClass (decoy) - count it as "with". Do it AFTER the changes above:
-kubectl -n $NS get deploy -o json | jq -r '.items[] | select((.spec.template.spec.runtimeClassName // "") != "") | .metadata.name' | sort > $W/default-runtime.txt   # "with"
-kubectl -n $NS get deploy -o json | jq -r '.items[] | select((.spec.template.spec.runtimeClassName // "") == "") | .metadata.name' | sort > $W/default-runtime.txt   # "without"
+kubectl -n $NS get deploy -o custom-columns=N:.metadata.name,RC:.spec.template.spec.runtimeClassName --no-headers | awk '\$2!="<none>"{print \$1}' | sort > $W/default-runtime.txt   # "with"
+kubectl -n $NS get deploy -o custom-columns=N:.metadata.name,RC:.spec.template.spec.runtimeClassName --no-headers | awk '\$2=="<none>"{print \$1}' | sort > $W/default-runtime.txt   # "without"
 EOF
 }

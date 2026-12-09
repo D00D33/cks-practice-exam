@@ -128,7 +128,7 @@ kubectl -n $NS edit deploy $DEP
 # dual: in $DEP2 add a second projected volume (audience $AUD2, path token) mounted read-only at $MP2; do not disable its default token
 @@ _claims
 # claims:
-kubectl -n $NS exec deploy/$DEP -c main -- cat $MP/token | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r '(.aud | if type=="array" then .[0] else . end), .sub' > $W/claims.txt
+kubectl -n $NS exec deploy/$DEP -c main -- cat $MP/token | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -r '.aud[0],.sub' > $W/claims.txt
 @@ _neighbour _dual _rolled
 kubectl -n $NS get pod -l app=$DEP2 -o jsonpath='{.items[0].spec.volumes[*].name}'   # kube-api-access-... still there
 EOF

@@ -35,6 +35,8 @@ Rules:
 - Add at least one trap that careful reading avoids: a decoy with the same name elsewhere, a sibling object that must stay untouched, a negative requirement ("only", "not", "do not modify"), an ordering rule, a value that must be read from the cluster.
 - Ask for evidence files where it makes sense and compute the expected answer from the live state or the generated data at check time.
 - Keep the exam solvable in about 6-8 minutes per question; long solutions belong in `q_solution`, with the traps called out in comments.
+- `q_solution` is split into parts by marker lines at column 0: `@@ check_fn1 check_fn2` starts the part that fixes those checks, `@@ *` is always shown. The report prints only the parts of missed checks; every check function used in a `chk` line must be named in some marker (qcheck enforces it).
+- Solutions must be exam-speed: prefer `grep`/`cut`/`sort -u`/`uniq -c`/`wc -l`, `kubectl get -o wide` or `-o custom-columns=...`, and `jq` only for short paths (`.a[0].b`). qcheck rejects an awk/jq/sed/grep -E/-P filter longer than 125 characters.
 
 ## Trap questions (not busywork)
 

@@ -81,7 +81,7 @@ q_solution() {
 @@ *
 for i in 1 2 3 4; do
   for img in \$(kubectl -n $NS get deploy app-\$i -o jsonpath='{.spec.template.spec.initContainers[*].image} {.spec.template.spec.containers[*].image}'); do
-    echo "app-\$i \$img \$(trivy image -q --severity CRITICAL --ignore-unfixed --format json \$img | jq '[.Results[]?.Vulnerabilities[]?] | length')"
+    echo "app-\$i \$img \$(trivy image -q --severity CRITICAL --ignore-unfixed --format json \$img | grep -c '"VulnerabilityID"')"
   done
 done
 # TRAPS: the init container image counts; --ignore-unfixed drops findings without a fix (the plain CRITICAL count is different);

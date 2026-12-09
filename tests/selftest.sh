@@ -58,6 +58,12 @@ qtest() {
     [[ -n ${allm//[[:space:]]/} ]] || { echo "$1: q_solution has no '@@ check_function' part markers"; exit 1; }
     for tok in $allm; do [[ $tok == '*' ]] && continue; declare -F "$tok" >/dev/null || { echo "$1: solution marker names unknown function '$tok'"; exit 1; }; done
     for fn in $(sort -u "$fnf"); do [[ " $(echo $allm) " == *" $fn "* ]] || { echo "$1: no solution part covers check function '$fn' (add it to an '@@' marker line)"; exit 1; }; done
+    # exam-speed solutions: no long jq/awk/sed/regex filters (length measured from the tool onward, trailing comment ignored)
+    for seed in 3 8; do
+      RANDOM=$seed; q_params; W=$CKS_WORK/${TAG:-x}
+      long=$(q_solution 2>/dev/null | grep -v '^@@ ' | sed 's/  *#.*$//' | awk 'match($0, /(^|[ |])(jq|awk|sed|perl) |grep -[a-zA-Z]*[EP]/) && length($0) - RSTART > 125 { print length($0) - RSTART ": " substr($0, RSTART, 90) "..." }' | head -1)
+      [[ -z $long ]] || { echo "$1: solution line too long/complex for an exam ($long) - use grep/cut/sort/uniq or kubectl custom-columns, jq only for short paths"; exit 1; }
+    done
     rm -f "$fnf"; set +f
     # randomisation actually varies
     declare -A seen=(); for seed in $(seq 1 20); do RANDOM=$seed; q_params; s=""; for p in "${PARAMS[@]}"; do [[ $p == TAG ]] && continue; s+="${!p}|"; done; seen[$s]=1; done

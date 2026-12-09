@@ -100,13 +100,12 @@ q_solution() {
 @@ *
 cd $W
 @@ _c
-jq -c 'select(.verb=="delete" and .objectRef.resource=="secrets" and .objectRef.name=="$SECRET" and .objectRef.namespace=="$NS")
-       | [.user.username, .sourceIPs[0], .requestReceivedTimestamp]' audit.log          # (decoys: same name in other-$TAG, another secret, a get)
-jq -s '[.[] | select(.user.username=="$EVE" and .responseStatus.code==403)] | length' audit.log
-jq -s '[.[] | select(.user.username=="$EVE" and .responseStatus.code==404)] | length' audit.log
-jq -s '[.[] | select(.user.username=="$EVE") | .sourceIPs[0]] | unique | length' audit.log
-jq -s 'group_by(.user.username) | map({u: .[0].user.username, n: length}) | max_by(.n)' audit.log
-jq -rs '[.[] | select(.user.username=="$EVE" and .verb=="create" and .objectRef.resource=="pods") | .objectRef.namespace] | unique | join(",")' audit.log
+grep '"verb":"delete"' audit.log | grep $NS | grep $SECRET | jq -c '[.user.username,.sourceIPs[0],.requestReceivedTimestamp]'      # (decoys: same name in other-$TAG, another secret, a get)
+grep '"$EVE"' audit.log | grep -c '"code":403'
+grep '"$EVE"' audit.log | grep -c '"code":404'
+grep '"$EVE"' audit.log | jq -r '.sourceIPs[0]' | sort -u | wc -l
+jq -r .user.username audit.log | sort | uniq -c | sort -rn | head -1
+grep '"$EVE"' audit.log | grep '"verb":"create"' | grep '"resource":"pods"' | jq -r .objectRef.namespace | sort -u | paste -sd,
 @@ *
 # this run asks: $REQ    answers:  del=$WHO $IP $TS  c403=$EVECOUNT  busy=$TOP  nspods=$NSLIST  c404=$N404  ips=$IPSN
 EOF

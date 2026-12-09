@@ -73,7 +73,7 @@ q_solution() {
 @@ *
 for i in 1 2 3 4; do
   img=\$(kubectl -n $NS get deploy app-\$i -o jsonpath='{.spec.template.spec.containers[0].image}')
-  echo "app-\$i \$img \$(trivy image -q --severity CRITICAL --format json \$img | jq '[.Results[]?.Vulnerabilities[]?] | length')"
+  echo "app-\$i \$img \$(trivy image -q --severity CRITICAL --format json \$img | grep -c '"VulnerabilityID"')"
 done
 @@ _dep_state
 kubectl -n $NS delete deploy <those with a count > 0>

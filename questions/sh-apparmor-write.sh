@@ -134,7 +134,9 @@ EOF
     cat <<EOF
 @@ _mode _all_open
 # $PROF2 (complain): same file, name changed, flags=(attach_disconnected,complain)
-sed 's/flags=(attach_disconnected)/flags=(attach_disconnected,complain)/; s/profile $PROF /profile $PROF2 /' /etc/apparmor.d/$PROF > /etc/apparmor.d/$PROF2
+cp /etc/apparmor.d/$PROF /etc/apparmor.d/$PROF2
+sed -i 's/profile $PROF /profile $PROF2 /' /etc/apparmor.d/$PROF2
+sed -i 's/attach_disconnected)/attach_disconnected,complain)/' /etc/apparmor.d/$PROF2      # or just edit the copy in vim
 EOF
   else
     cat <<EOF

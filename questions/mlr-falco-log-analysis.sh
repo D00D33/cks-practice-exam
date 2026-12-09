@@ -105,16 +105,16 @@ q_solution() {
 @@ *
 cd $W
 @@ _c
-jq -rs '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.ns.name"]=="$NS")] | group_by(.output_fields["k8s.pod.name"]) | map({p: .[0].output_fields["k8s.pod.name"], n: length}) | max_by(.n)' falco-alerts.json
-jq -s '[.[] | select(.priority=="Critical")] | length' falco-alerts.json
-jq -r 'select(.rule=="Write below etc" and .output_fields["k8s.pod.name"]=="$WPOD") | .output_fields["fd.name"]' falco-alerts.json
-jq -r 'select(.output_fields["fd.name"]=="/etc/shadow" and .output_fields["k8s.ns.name"]=="$NS") | .output_fields["container.image.repository"]' falco-alerts.json
+grep 'Terminal shell' falco-alerts.json | grep $NS | grep -oP 'pod=\K[^ ]*' | sort | uniq -c | sort -rn | head -1
+grep -c '"priority":"Critical"' falco-alerts.json
+grep 'Write below etc' falco-alerts.json | grep $WPOD | grep -oP 'fd.name":"\K[^"]*'
+grep /etc/shadow falco-alerts.json | grep $NS | grep -oP 'image=\K[^)]*'
 @@ _cn
-jq -rs '[.[] | select(.priority=="Critical") | .output_fields["k8s.ns.name"]] | unique | join(",")' falco-alerts.json
+grep '"priority":"Critical"' falco-alerts.json | grep -oP 'ns=\K[^ ]*' | sort -u | paste -sd,
 @@ _c
-jq -rs '[.[] | select(.output_fields["k8s.pod.name"]=="$WPOD") | .time] | sort | .[0]' falco-alerts.json
-jq -s '[.[] | select(.rule=="Write below etc" and .output_fields["k8s.ns.name"]=="$NS") | .output_fields["k8s.pod.name"]] | unique | length' falco-alerts.json
-jq -s '[.[] | select(.rule=="Terminal shell in container" and .output_fields["k8s.pod.name"]=="$PODA")] | length' falco-alerts.json
+grep $WPOD falco-alerts.json | grep -oP '"time":"\K[^"]*' | sort | head -1
+grep 'Write below etc' falco-alerts.json | grep $NS | grep -oP 'pod=\K[^ ]*' | sort -u | wc -l
+grep 'Terminal shell' falco-alerts.json | grep -c $PODA
 @@ *
 # this run asks: $REQ     answers: shell=$PODA crit=$CRITN wfile=$WFILE simg=$SIMG critns=(namespaces) early=$EARLY nw=$((NW + 1)) shn=$SHN
 EOF

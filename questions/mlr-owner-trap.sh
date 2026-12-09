@@ -182,7 +182,7 @@ kubectl -n $NS patch cronjob $CJ -p '{"spec":{"suspend":true}}'   # TRAP: otherw
 @@ _clean _job _no_jobs
 kubectl -n $NS delete job --all                       # the Job(s) already started (first-$TAG from the CronJob and/or $JOB); $SAFE1/$SAFE2 are not Jobs
 @@ _clean
-kubectl -n $NS get pods -o json | jq -r '.items[] | select(any(.spec.containers[]; .securityContext.privileged==true) or any(.spec.volumes[]?; .hostPath)) | .metadata.name'
+kubectl -n $NS get pods -o 'custom-columns=N:.metadata.name,PRIV:.spec.containers[*].securityContext.privileged,HP:.spec.volumes[*].hostPath.path'      # every pod showing true or a path
 @@ _safe1 _safe2
 # $SAFE1 and $SAFE2 are not in the list above: do not delete, scale or edit them
 EOF

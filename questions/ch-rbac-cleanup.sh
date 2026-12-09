@@ -72,8 +72,8 @@ q_check() {
 q_solution() {
   cat <<EOF
 @@ *
-kubectl get clusterrolebinding -o json | jq -r '.items[] | select(.roleRef.name=="$ROLE_T")
-  | [.metadata.name, ([.subjects[]? | "\(.kind):\(.namespace // "-"):\(.name)"] | join(" "))] | @tsv'
+kubectl get clusterrolebinding -o wide | grep $ROLE_T            # ROLE column + users/groups/serviceaccounts of each binding
+kubectl get clusterrolebinding -o json | jq -c '.items[]|select(.roleRef.name=="$ROLE_T")|[.metadata.name,.subjects]'      # the same with jq
 @@ _gone
 kubectl delete clusterrolebinding $CRBA $CRBA2 $( has REQ b && echo "$CRBB" )
 @@ _crbc

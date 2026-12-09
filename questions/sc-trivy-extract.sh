@@ -85,18 +85,19 @@ q_solution() {
 @@ *
 trivy image -q --format json --severity CRITICAL,HIGH IMAGE > scan.json
 @@ _ans
+jq -r '.Results[].Vulnerabilities[]? | [.VulnerabilityID,.PkgName,.Severity,.FixedVersion] | @tsv' scan.json > v.tsv      # one line per finding (id pkg severity fixed)
 # crit    distinct CRITICAL IDs
-jq '[.Results[].Vulnerabilities[]? | select(.Severity=="CRITICAL") | .VulnerabilityID] | unique | length' scan.json
-# toppkg  (use "HIGH" for toppkgh)
-jq -r '[.Results[].Vulnerabilities[]? | select(.Severity=="CRITICAL")] | group_by(.PkgName) | map({p: .[0].PkgName, n: (map(.VulnerabilityID)|unique|length)}) | sort_by([-.n,.p]) | .[0].p' scan.json
-# fixcve
-jq -r '[.Results[].Vulnerabilities[]? | select(.Severity=="CRITICAL" and (.FixedVersion // "") != "")] | sort_by(.VulnerabilityID) | .[0] | "\(.VulnerabilityID) \(.PkgName) \(.FixedVersion)"' scan.json
+awk -F'\t' '$3=="CRITICAL"{print $1}' v.tsv | sort -u | wc -l
+# toppkg  (use HIGH for toppkgh): distinct IDs per package, biggest first
+awk -F'\t' '$3=="CRITICAL"{print $2,$1}' v.tsv | sort -u | cut -d' ' -f1 | uniq -c | sort -k1,1nr -k2 | head -1
+# fixcve  (id, package, fixed version are columns 1, 2, 4)
+awk -F'\t' '$3=="CRITICAL" && $4!=""' v.tsv | sort | head -1
 # high    distinct HIGH IDs
-jq '[.Results[].Vulnerabilities[]? | select(.Severity=="HIGH") | .VulnerabilityID] | unique | length' scan.json
+awk -F'\t' '$3=="HIGH"{print $1}' v.tsv | sort -u | wc -l
 # unfixed CRITICAL (CVE,package) pairs without fix
-jq '[.Results[].Vulnerabilities[]? | select(.Severity=="CRITICAL" and (.FixedVersion // "") == "") | [.VulnerabilityID,.PkgName]] | unique | length' scan.json
+awk -F'\t' '$3=="CRITICAL" && $4==""{print $1,$2}' v.tsv | sort -u | wc -l
 # highfix HIGH IDs that have a fix
-jq '[.Results[].Vulnerabilities[]? | select(.Severity=="HIGH" and (.FixedVersion // "") != "") | .VulnerabilityID] | unique | length' scan.json
+awk -F'\t' '$3=="HIGH" && $4!=""{print $1}' v.tsv | sort -u | wc -l
 EOF
   echo '@@ *'
   echo "# image $IMG; asked this run, in order:"

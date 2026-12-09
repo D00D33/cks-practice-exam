@@ -95,7 +95,7 @@ q_check() {
 q_solution() {
   cat <<EOF
 @@ *
-ss -ltnp | grep -E ':($PORT|$PORT2) '        # pid of the python3 process on :$PORT
+ss -ltnp | grep -e :$PORT -e :$PORT2        # pid of the python3 process on :$PORT
 systemctl status <pid>                        # -> $UNIT   (or: systemctl list-units 'cks-*')
 @@ _sv_exe
 readlink -f /proc/<pid>/exe > $W/exe.txt      # resolve BEFORE stopping it (e.g. /usr/bin/python3.x, not /usr/bin/python3)  [exe: $(has REQ exe && echo yes || echo no)]
