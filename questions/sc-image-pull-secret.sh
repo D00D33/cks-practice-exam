@@ -91,18 +91,18 @@ q_solution() {
 kubectl -n $NS create secret docker-registry $SEC --docker-server=$REG --docker-username=$USER_ --docker-password=$PASS
 @@ _sa _dep
 # ATT=sa:
-kubectl -n $NS patch sa $SA -p '{"imagePullSecrets":[{"name":"$SEC"}]}'
+kubectl -n $NS edit sa $SA      # add   imagePullSecrets: [{name: $SEC}]
 kubectl -n $NS set serviceaccount deploy/$DEP $SA
 @@ _poddirect
 # ATT=pod:
-kubectl -n $NS patch deploy $DEP -p '{"spec":{"template":{"spec":{"imagePullSecrets":[{"name":"$SEC"}]}}}}'
+kubectl -n $NS edit deploy $DEP      # spec.template.spec: imagePullSecrets: [{name: $SEC}]
 @@ _pin
 # pin:
 kubectl -n $NS set image deploy/$DEP '*=$REG/team/$DEP@'\$(grep '^$VT ' $W/digests.txt | cut -d' ' -f2)
 @@ _cfg _sa
 # ns2:
 kubectl -n $NS2 create secret docker-registry $SEC --docker-server=$REG --docker-username=$USER_ --docker-password=$PASS
-kubectl -n $NS2 patch sa default -p '{"imagePullSecrets":[{"name":"$SEC"}]}'
+kubectl -n $NS2 edit sa default      # add   imagePullSecrets: [{name: $SEC}]
 @@ _old
 # old:
 kubectl -n $NS get secret old-regcred -o jsonpath='{.data.\.dockerconfigjson}' | base64 -d | jq -r '.auths[].username' > $W/old-user.txt

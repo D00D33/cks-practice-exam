@@ -97,7 +97,7 @@ kubectl -n $NS get deploy -o 'custom-columns=N:.metadata.name,PRIV:.spec.templat
 #  -> $PRIV        kubectl -n $NS scale deploy $PRIV --replicas=0
 @@ _rt_hn
 kubectl -n $NS get deploy -o 'custom-columns=N:.metadata.name,HN:.spec.template.spec.hostNetwork'      # true = hostNetwork
-#  -> $HN          kubectl -n $NS patch deploy $HN --type=json -p '[{"op":"remove","path":"/spec/template/spec/hostNetwork"}]'
+#  -> $HN          kubectl -n $NS edit deploy $HN      # delete spec.template.spec.hostNetwork: true
 @@ _rt_run
 for p in \$(kubectl -n $NS get pods -o name); do echo "== \$p"; kubectl -n $NS exec \$p -- ls -a /tmp; done
 #  -> only the pod of $RUN has /tmp/$FN ($OK1 only mentions it in an env var)   kubectl -n $NS scale deploy $RUN --replicas=0

@@ -176,9 +176,9 @@ kubectl -n $NS scale deploy $DEP --replicas=0        # TRAP: deleting the pods o
 @@ _clean _sts
 kubectl -n $NS scale sts $STS --replicas=0           # same for the StatefulSet
 @@ _clean _ds
-kubectl -n $NS patch ds $DS -p '{"spec":{"template":{"spec":{"nodeSelector":{"cks/none":"true"}}}}}'   # TRAP: a DaemonSet has no replicas to scale
+kubectl -n $NS edit ds $DS      # spec.template.spec.nodeSelector: {cks/none: "true"}   # TRAP: a DaemonSet has no replicas to scale
 @@ _clean _cj _no_jobs
-kubectl -n $NS patch cronjob $CJ -p '{"spec":{"suspend":true}}'   # TRAP: otherwise a new hostPath pod appears every minute
+kubectl -n $NS edit cronjob $CJ      # spec.suspend: true   # TRAP: otherwise a new hostPath pod appears every minute
 @@ _clean _job _no_jobs
 kubectl -n $NS delete job --all                       # the Job(s) already started (first-$TAG from the CronJob and/or $JOB); $SAFE1/$SAFE2 are not Jobs
 @@ _clean

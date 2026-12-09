@@ -133,7 +133,7 @@ metadata: {name: $RC2}               # second: handler $H2, no overhead
 handler: $H2
 YAML
 @@ _dep
-kubectl -n $NS patch deploy $DEP -p '{"spec":{"template":{"spec":{"runtimeClassName":"$RC1"}}}}'
+kubectl -n $NS edit deploy $DEP      # spec.template.spec: runtimeClassName: $RC1
 @@ _pod
 kubectl -n $NS run $POD --image=busybox:1.36 --overrides='{"spec":{"runtimeClassName":"$RC2"}}' -- sleep 1d
 @@ _others

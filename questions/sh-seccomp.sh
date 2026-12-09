@@ -59,7 +59,7 @@ q_task() {
   local n=0 out=""
   has REQ loc && out+="  - Deployment $DA must run with that Localhost profile for all its containers (pod level). Inside its container the command \"$(_cmd)\" must fail."$'\n'
   has REQ rd && out+="  - Deployment $DB must use the container runtime's default seccomp profile (RuntimeDefault)."$'\n'
-  has REQ ctr && out+="  - Deployment $DD has containers \"main\" and \"side\": only \"main\" gets the Localhost profile (set it on that container, not on the pod); \"side\" must stay as it is."$'\n'
+  has REQ ctr && out+="  - Deployment $DD: apply the Localhost profile to its container \"main\"."$'\n'
   has REQ unc && out+="  - Deployment $DE explicitly disables seccomp (Unconfined). Make it use the runtime's default profile."$'\n'
   local need=""; { has REQ loc || has REQ ctr; } && need="
 The file $W/$PROF.json is a seccomp profile that makes the $BLOCK syscalls fail. Install it where the kubelet
@@ -107,10 +107,10 @@ q_check() {
 q_solution() {
   cat <<EOF
 $( { has REQ loc || has REQ ctr; } && echo "@@ _sc_file _blocked _ctr_blocked" && echo "mkdir -p $SECCOMP_DIR && cp $W/$PROF.json $SECCOMP_DIR/     # localhostProfile is RELATIVE to /var/lib/kubelet/seccomp" )
-$( has REQ loc && echo "@@ _dep_a dep_ready _blocked" && echo "kubectl -n $NS patch deploy $DA -p '{\"spec\":{\"template\":{\"spec\":{\"securityContext\":{\"seccompProfile\":{\"type\":\"Localhost\",\"localhostProfile\":\"profiles/$PROF.json\"}}}}}}'" )
-$( has REQ rd && echo "@@ _dep_b _works_db dep_ready" && echo "kubectl -n $NS patch deploy $DB -p '{\"spec\":{\"template\":{\"spec\":{\"securityContext\":{\"seccompProfile\":{\"type\":\"RuntimeDefault\"}}}}}}'" )
+$( has REQ loc && echo "@@ _dep_a dep_ready _blocked" && echo "kubectl -n $NS edit deploy $DA     # spec.template.spec.securityContext.seccompProfile: {type: Localhost, localhostProfile: profiles/$PROF.json}" )
+$( has REQ rd && echo "@@ _dep_b _works_db dep_ready" && echo "kubectl -n $NS edit deploy $DB     # spec.template.spec.securityContext.seccompProfile: {type: RuntimeDefault}" )
 $( has REQ ctr && echo "@@ _sc_ctr _ctr_blocked _side_free" && echo "kubectl -n $NS edit deploy $DD     # containers[name=main].securityContext.seccompProfile: {type: Localhost, localhostProfile: profiles/$PROF.json}; nothing on the pod or on side" )
-$( has REQ unc && echo "@@ _unc_ok" && echo "kubectl -n $NS patch deploy $DE -p '{\"spec\":{\"template\":{\"spec\":{\"securityContext\":{\"seccompProfile\":{\"type\":\"RuntimeDefault\"}}}}}}'     # replaces Unconfined" )
+$( has REQ unc && echo "@@ _unc_ok" && echo "kubectl -n $NS edit deploy $DE     # spec.template.spec.securityContext.seccompProfile.type: Unconfined -> RuntimeDefault" )
 @@ _blocked _ctr_blocked _works_db _side_free
 # test: kubectl -n $NS exec deploy/<name> -- sh -c '$(_cmd)'      -> Operation not permitted where the profile is active
 @@ _sc_untouched

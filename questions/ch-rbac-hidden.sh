@@ -125,9 +125,9 @@ $( has REQ exec && echo "# Role ops: pods/exec create rule  -> remove that rule 
 @@ _pods
 $( has REQ create && echo "# Role ops: pods create rule       -> remove that rule" )
 @@ _wr _sa2
-$( has REQ edit && echo "kubectl -n $NS patch rolebinding team-edit --type=json -p '[{\"op\":\"remove\",\"path\":\"/subjects/0\"}]'      # remove ONLY $SA, $SA2 still needs it" )
+$( has REQ edit && echo "kubectl -n $NS edit rolebinding team-edit      # subjects: delete the entry for $SA only - $SA2 still needs it" )
 @@ _sec _sa2
-$( has REQ secrets && echo "kubectl patch clusterrolebinding $CR-bind --type=json -p '[{\"op\":\"remove\",\"path\":\"/subjects/0\"}]'      # same here: shared with $SA2" )
+$( has REQ secrets && echo "kubectl edit clusterrolebinding $CR-bind      # subjects: delete the entry for $SA only - shared with $SA2" )
 @@ _rb
 $( has REQ rbw && echo "kubectl delete clusterrolebinding $CR2-bind                                                         # only $SA is bound: delete the binding" )
 @@ _can _sa2

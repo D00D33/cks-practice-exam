@@ -100,7 +100,7 @@ head $SECCOMP_DIR/*.json                              # $FA=LOG  $FB=ERRNO  $FC=
 # never reference $FB in any Pod or Deployment of $NS
 $( has REQ blk && echo "@@ _blocked" && echo "echo $FB > $W/blocked.txt" )
 $( has REQ pod && echo "@@ _p_use" && echo "# Pod $POD: spec.nodeName: $(NODE_NAME), securityContext.seccompProfile: {type: Localhost, localhostProfile: profiles/$(_file "$ROLEP")}" )
-$( has REQ dep && echo "@@ _d_fix _d_pods_node" && echo "kubectl -n $NS patch deploy $DEP --type=json -p '[{\"op\":\"replace\",\"path\":\"/spec/template/spec/securityContext/seccompProfile/localhostProfile\",\"value\":\"profiles/$(_file "$ROLED")\"}]'" )
+$( has REQ dep && echo "@@ _d_fix _d_pods_node" && echo "kubectl -n $NS edit deploy $DEP     # spec.template.spec.securityContext.seccompProfile.localhostProfile: profiles/$(_file "$ROLED")" )
 $( has REQ new && cat <<INNER
 @@ _new_json _p3_prof _p3_beh
 cat > $SECCOMP_DIR/$PNEW <<JSON

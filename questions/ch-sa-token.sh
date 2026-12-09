@@ -111,11 +111,11 @@ q_solution() {
 This run: $REQ   (only the matching lines apply)
 @@ _sa_off _tpl_off _no_vol dep_ready
 # nomount
-kubectl -n $NS patch sa $SA1 -p '{"automountServiceAccountToken": false}'
-kubectl -n $NS patch deploy $DEP1 -p '{"spec":{"template":{"spec":{"automountServiceAccountToken": false}}}}'
+kubectl -n $NS edit sa $SA1        # add   automountServiceAccountToken: false
+kubectl -n $NS edit deploy $DEP1  # spec.template.spec: automountServiceAccountToken: false
 @@ _sa_off
 # defsa
-kubectl -n $NS patch sa default -p '{"automountServiceAccountToken": false}'
+kubectl -n $NS edit sa default    # add   automountServiceAccountToken: false
 @@ _stray_ok
 # stray: pod specs are immutable, so the pod has to be recreated. Opt out at pod level (or on $SA1 first):
 kubectl -n $NS get pod $POD -o yaml > p.yaml   # add spec.automountServiceAccountToken: false, drop status/uid etc.

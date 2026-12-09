@@ -115,7 +115,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days $d -subj "/CN=$HOST" -addext "su
 kubectl -n $NS delete secret $SECRET                     # the secret TYPE is immutable
 kubectl -n $NS create secret tls $SECRET --cert=tls.crt --key=tls.key
 @@ _ing _route _second
-kubectl -n $NS patch ingress $ING --type=json -p '[{"op":"replace","path":"/spec/tls","value":[{"hosts":[$hosts],"secretName":"$SECRET"}]}]'
+kubectl -n $NS edit ingress $ING     # spec.tls: [{hosts: [$hosts], secretName: $SECRET}]  (the secret name must match, the hosts must cover every rule host)
 @@ _second
 # second:  kubectl -n $NS edit ingress $ING   -> add a rules[] entry host $HOST2 / -> service $SVC2:80
 @@ _redir

@@ -47,10 +47,10 @@ q_task() {
   local n=1
   if [[ $ENVSTYLE == from ]]; then
     echo "Namespace: $NS. Deployments \"$DEP\" and \"$DEP2\" both receive ALL keys of Secret \"$SECRET\"
-as environment variables (envFrom). Only $DEP is to be fixed ($DEP2 must stay as it is)."
+as environment variables (envFrom). Fix $DEP."
   else
     echo "Namespace: $NS. Deployments \"$DEP\" and \"$DEP2\" both receive key \"$KEY\" of Secret \"$SECRET\"
-through an environment variable. Only $DEP is to be fixed ($DEP2 must stay as it is)."
+through an environment variable. Fix $DEP."
   fi
   echo
   echo "For Deployment $DEP:"
@@ -124,7 +124,7 @@ kubectl -n $NS edit deploy $DEP
   spec.template.spec:
     # delete the env / envFrom entry that references the Secret
 @@ _sv_imm
-kubectl -n $NS patch secret $SECRET -p '{"immutable": true}'      # only if asked
+kubectl -n $NS edit secret $SECRET      # add   immutable: true   (only if asked)
 @@ dep_ready _sv_read _sv_file _sv_only
 kubectl -n $NS rollout status deploy/$DEP
 kubectl -n $NS exec deploy/$DEP -- ls -l $MOUNT
