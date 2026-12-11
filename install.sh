@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Prepare an existing kubeadm cluster (run on the control-plane node, as root) for cks-exam.
-#   sudo ./install.sh [--no-falco] [--no-untaint] [--no-tools]
+#   sudo ./install.sh [--no-falco] [--with-istio] [--no-untaint] [--no-tools]
 # Installs: jq, openssl, apparmor-utils, etcd-client, trivy, kube-bench, falco (--no-falco to skip),
 # allows scheduling on the control plane, and links `cks-exam` into /usr/local/bin.
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 
-WITH_FALCO=1; UNTAINT=1; TOOLS=1
+WITH_FALCO=1; WITH_ISTIO=0; UNTAINT=1; TOOLS=1
 for a in "$@"; do case $a in
   --with-falco) WITH_FALCO=1 ;;
   --no-falco) WITH_FALCO=0 ;;
+  --with-istio) WITH_ISTIO=1 ;;
   --no-untaint) UNTAINT=0 ;;
   --no-tools) TOOLS=0 ;;
   -h|--help) sed -n '2,5p' "${BASH_SOURCE[0]}"; exit 0 ;;
@@ -82,6 +83,16 @@ repair_falco_dpkg() {
   dpkg --configure -a || return 1
 }
 
+install_istio() {   # minimal profile = istiod only: enough for sidecar injection and PeerAuthentication (the Istio question)
+  local tmp d; tmp=$(mktemp -d) || return 1
+  ( cd "$tmp" && curl -fsSL --connect-timeout 15 https://istio.io/downloadIstio | sh - >/dev/null ) || return 1
+  d=$(ls -d "$tmp"/istio-* 2>/dev/null | head -1); [[ -x $d/bin/istioctl ]] || return 1
+  install -m 0755 "$d/bin/istioctl" /usr/local/bin/istioctl || return 1
+  rm -rf "$tmp"
+  istioctl install --set profile=minimal -y || return 1
+  kubectl -n istio-system rollout status deploy/istiod --timeout=180s
+}
+
 install_falco() {
   # 1) apt package. 2) fallback: static tarball (the built-in modern-eBPF probe needs no kernel module or dkms)
   if fetch https://falco.org/repo/falcosecurity-packages.asc /tmp/falco.asc \
@@ -120,6 +131,7 @@ if ((TOOLS)); then
   command -v bom >/dev/null || step "bom (SBOM generator)" "download bom-$KB_ARCH-linux from https://github.com/kubernetes-sigs/bom/releases to /usr/local/bin/bom and chmod +x" install_bom
   command -v kube-bench >/dev/null || step "kube-bench" "https://github.com/aquasecurity/kube-bench/releases" install_kube_bench
   if ((WITH_FALCO)) && ! command -v falco >/dev/null; then step "falco" "https://falco.org/docs/setup/" install_falco; fi
+  if ((WITH_ISTIO)) && ! kubectl -n istio-system get deploy istiod >/dev/null 2>&1; then step "istio (minimal profile)" "https://istio.io/latest/docs/setup/getting-started/ (istioctl install --set profile=minimal)" install_istio; fi
 fi
 
 if command -v crictl >/dev/null && [[ ! -f /etc/crictl.yaml ]]; then
