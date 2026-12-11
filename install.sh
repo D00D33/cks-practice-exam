@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepare an existing kubeadm cluster (run on the control-plane node, as root) for cks-exam.
 #   sudo ./install.sh [--no-falco] [--with-istio] [--no-untaint] [--no-tools]
-# Installs: jq, openssl, apparmor-utils, etcd-client, trivy, kube-bench, falco (--no-falco to skip),
+# Installs: jq, openssl, apparmor-utils, etcd-client, trivy, kubesec, kube-bench, falco (--no-falco to skip),
 # allows scheduling on the control plane, and links `cks-exam` into /usr/local/bin.
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
@@ -59,6 +59,27 @@ install_bom() {
   fi
   ((ok)) || return 1
   bom version 2>&1 | head -3
+}
+
+install_kubesec() {
+  local tag ver tmp name bin ok=0   # asset names differ between releases: try the known patterns, then `go install`
+  tag=$(latest_tag controlplaneio/kubesec); [[ -n $tag ]] || tag=v2.14.2
+  ver=${tag#v}; tmp=$(mktemp -d) || return 1
+  for name in "kubesec_linux_$KB_ARCH.tar.gz" "kubesec_${ver}_linux_$KB_ARCH.tar.gz" "kubesec_linux_$KB_ARCH"; do
+    rm -rf "$tmp/x"; mkdir -p "$tmp/x"
+    fetch "https://github.com/controlplaneio/kubesec/releases/download/$tag/$name" "$tmp/x/dl" || continue
+    bin=$tmp/x/dl                                                                  # a bare binary ...
+    if tar -xzf "$tmp/x/dl" -C "$tmp/x" 2>/dev/null && [[ -f $tmp/x/kubesec ]]; then bin=$tmp/x/kubesec; fi   # ... or a tarball
+    if install -m 0755 "$bin" /usr/local/bin/kubesec 2>/dev/null && { kubesec version >/dev/null 2>&1 || kubesec --help >/dev/null 2>&1; }; then ok=1; break; fi
+    rm -f /usr/local/bin/kubesec                                                   # an HTML error page is not a binary
+  done
+  if ((!ok)) && command -v go >/dev/null; then
+    GOBIN=/usr/local/bin go install github.com/controlplaneio/kubesec/v2@latest >/dev/null 2>&1 && { kubesec version >/dev/null 2>&1 || kubesec --help >/dev/null 2>&1; } && ok=1
+  fi
+  rm -rf "$tmp"
+  ((ok)) || return 1
+  { kubesec version 2>&1 || kubesec --help 2>&1; } | head -3 || true
+  return 0
 }
 
 install_kube_bench() {
@@ -129,6 +150,7 @@ if ((TOOLS)); then
 
   command -v trivy >/dev/null || step "trivy" "https://trivy.dev/latest/getting-started/installation/" install_trivy
   command -v bom >/dev/null || step "bom (SBOM generator)" "download bom-$KB_ARCH-linux from https://github.com/kubernetes-sigs/bom/releases to /usr/local/bin/bom and chmod +x" install_bom
+  command -v kubesec >/dev/null || step "kubesec" "https://github.com/controlplaneio/kubesec/releases (kubesec_linux_$KB_ARCH.tar.gz to /usr/local/bin/kubesec)" install_kubesec
   command -v kube-bench >/dev/null || step "kube-bench" "https://github.com/aquasecurity/kube-bench/releases" install_kube_bench
   if ((WITH_FALCO)) && ! command -v falco >/dev/null; then step "falco" "https://falco.org/docs/setup/" install_falco; fi
   if ((WITH_ISTIO)) && ! kubectl -n istio-system get deploy istiod >/dev/null 2>&1; then step "istio (minimal profile)" "https://istio.io/latest/docs/setup/getting-started/ (istioctl install --set profile=minimal)" install_istio; fi
@@ -156,7 +178,7 @@ if [[ ! -d /sys/kernel/security/apparmor ]] && ! grep -qs ' /sys/kernel/security
 fi
 
 say "Tool check (missing tools just remove the matching questions from the pool)"
-for t in kubectl jq openssl trivy bom kube-bench etcdctl hexdump crictl aa-status apparmor_parser falco curl python3; do
+for t in kubectl jq openssl trivy bom kubesec kube-bench etcdctl hexdump crictl aa-status apparmor_parser falco curl python3; do
   if command -v "$t" >/dev/null; then printf '  ok       %s\n' "$t"; else printf '  missing  %s\n' "$t"; fi
 done
 if [[ -d /sys/kernel/security/apparmor ]]; then echo "  ok       AppArmor enabled in the kernel"
