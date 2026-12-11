@@ -243,7 +243,7 @@ DESC="drill ch starts (rc=$rc)"; t test $rc -eq 0
 DESC="drill ch draws 5 questions"; t test "$("$EX" list | grep -cE '^ *[0-9]+\.')" -eq 5
 DESC="all drill questions are from the topic's domain"; t bash -c "[[ \$(grep -c '^ch-' '$CKS_HOME/state/questions') -eq 5 ]]"
 "$EX" reset >/dev/null 2>&1; "$EX" drill rbac --seed 3 >/dev/null 2>&1
-DESC="drill rbac: ONLY rbac questions, however many exist (fewer than 5 is fine)"; t bash -c "n=\$(wc -l < '$CKS_HOME/state/questions'); [[ \$n -ge 3 && \$n -le 5 && \$(grep -c rbac '$CKS_HOME/state/questions') -eq \$n ]]"
+DESC="drill rbac: ONLY rbac questions, however many exist (fewer than 5 is fine)"; t bash -c "n=\$(wc -l < '$CKS_HOME/state/questions'); [[ \$n -ge 3 && \$n -le 5 && \$(grep -c -F -f <(grep -l '^TOPICS=.*rbac' '$ROOT'/questions/*.sh | xargs -n1 basename | sed 's/[.]sh\$//') '$CKS_HOME/state/questions') -eq \$n ]]"
 "$EX" reset >/dev/null 2>&1; CKS_ASSUME_AVAILABLE=1 "$EX" drill apparmor --seed 5 >/dev/null 2>&1
 DESC="drill apparmor: only apparmor questions (no seccomp or other fillers)"; t bash -c "n=\$(wc -l < '$CKS_HOME/state/questions'); [[ \$n -eq 5 && \$(grep -c apparmor '$CKS_HOME/state/questions') -eq \$n ]]"
 "$EX" reset >/dev/null 2>&1; "$EX" drill ch --seed 3 >/dev/null 2>&1
