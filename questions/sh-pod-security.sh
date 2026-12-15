@@ -71,8 +71,8 @@ EOF
 
 q_task() {
   local n=1 out=""
-  out+="  $n. In $NS enforce the \"$LEVEL\" Pod Security Standard AND ask for warnings and audit annotations at \"restricted\""$'\n'"     (labels pod-security.kubernetes.io/{enforce,warn,audit})."$'\n'
-  has OPT ver && { n=$((n + 1)); out+="  $n. Pin the enforced version: the label pod-security.kubernetes.io/enforce-version must be v1.$VPIN."$'\n'; }
+  out+="  $n. In $NS enforce the \"$LEVEL\" Pod Security Standard AND ask for warnings and audit annotations at \"restricted\"."$'\n'
+  has OPT ver && { n=$((n + 1)); out+="  $n. Pin the enforced version of the standard to v1.$VPIN."$'\n'; }
   has OPT dep && { n=$((n + 1)); out+="  $n. Change Deployment $DEP so its pods are admitted under \"$LEVEL\" and it becomes fully available again"$'\n'"     (image busybox:1.36 runs fine as user 10001)."$'\n'; }
   if [[ $MODE == aud ]]; then
     n=$((n + 1)); out+="  $n. Namespace $NS3 must NOT be modified (no label may stay or be added there), but we need to know which of"$'\n'"     its pods would be rejected by the \"restricted\" standard (use a server-side dry run with kubectl)."$'\n'"     Write their names, one per line, sorted, to $W/violating.txt"$'\n'

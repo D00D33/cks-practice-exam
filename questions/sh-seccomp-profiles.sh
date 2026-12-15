@@ -52,7 +52,7 @@ q_cleanup() { rm -f "$SECCOMP_DIR/$FA" "$SECCOMP_DIR/$FB" "$SECCOMP_DIR/$FC" "$S
 
 q_task() {
   local out="" n=0
-  has REQ pod && { n=$((n + 1)); out+="  $n. Pod $POD in namespace $NS (busybox:1.36, sleep 1d) must use the profile that $(_what "$ROLEP")."$'\n'; }
+  has REQ pod && { n=$((n + 1)); out+="  $n. Create Pod $POD in namespace $NS (busybox:1.36, sleep 1d) so that it uses the profile that $(_what "$ROLEP")."$'\n'; }
   has REQ dep && { n=$((n + 1)); out+="  $n. Deployment $DEP in $NS cannot start because its pod template references a profile file that does not exist."$'\n'"     Make it use the profile that $(_what "$ROLED")."$'\n'; }
   has REQ new && { n=$((n + 1)); out+="  $n. Create the profile file $SECCOMP_DIR/$PNEW that allows every syscall except \"$SYS\", which must fail with an error"$'\n'"     (SCMP_ACT_ERRNO). Run Pod $POD3 in $NS (busybox:1.36, sleep 1d) with that profile: \"$CMD\" must fail inside it while \"ls /\" keeps working."$'\n'; }
   has REQ blk && { n=$((n + 1)); out+="  $n. Write the file name (not the path) of the profile that blocks everything to $W/blocked.txt (do not use it for any pod)."$'\n'; }

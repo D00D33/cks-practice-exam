@@ -91,9 +91,9 @@ EOF
 }
 
 _spec() { k -n "$NS" get "$KIND" "$DEP" -o json; }
-_vol() { _spec | jq -e --arg p "/var/log/$APP-$TAG" '(.spec.template.spec.volumes | length) == 1 and .spec.template.spec.volumes[0].hostPath.path == $p'; }
-_type() { _spec | jq -e '.spec.template.spec.volumes[0].hostPath.type == "Directory"'; }
-_ro() { _spec | jq -e '.spec.template.spec as $p | ($p.volumes[0].name) as $v | ([$p.containers[] | select(any(.volumeMounts[]?; .name == $v))] | length) == 2 and all($p.containers[]; all(.volumeMounts[]? | select(.name == $v); .readOnly == true))'; }
+_vol() { _spec | jq -e --arg p "/var/log/$APP-$TAG" '[.spec.template.spec.volumes[]? | select(.hostPath)] | length == 1 and .[0].hostPath.path == $p'; }
+_type() { _spec | jq -e '[.spec.template.spec.volumes[]? | select(.hostPath)] | length == 1 and .[0].hostPath.type == "Directory"'; }
+_ro() { _spec | jq -e '.spec.template.spec as $p | ([$p.volumes[]? | select(.hostPath)][0].name) as $v | ([$p.containers[] | select(any(.volumeMounts[]?; .name == $v))] | length) == 2 and all($p.containers[]; all(.volumeMounts[]? | select(.name == $v); .readOnly == true))'; }
 _host() { _spec | jq -e '.spec.template.spec | ((.hostPID // false) == false) and ((.hostNetwork // false) == false) and ((.hostIPC // false) == false)'; }
 _priv() { _spec | jq -e '.spec.template.spec | (.containers | length) == 2 and all(.containers[]; (.securityContext.privileged // false) == false)'; }
 _sa() { _spec | jq -e '.spec.template.spec.automountServiceAccountToken == false'; }
@@ -110,7 +110,7 @@ _works() {
 }
 _other() { [[ $(k -n "$NS" get deploy "$DEP2" -o jsonpath='{.metadata.generation}') == 1 ]]; }
 q_check() {
-  chk 2 "the only volume is the hostPath /var/log/$APP-$TAG" _vol
+  chk 2 "the only hostPath volume is /var/log/$APP-$TAG" _vol
   if has REQ type; then chk 1 "hostPath type: Directory" _type; fi
   if has REQ ro; then chk 2 "BOTH containers mount it with readOnly: true" _ro; fi
   if has REQ ns; then chk 1 "hostPID/hostNetwork/hostIPC removed" _host; fi
