@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Prepare an existing kubeadm cluster (run on the control-plane node, as root) for cks-exam.
-#   sudo ./install.sh [--no-falco] [--with-istio] [--no-untaint] [--no-tools]
+#   sudo ./install.sh [--no-falco] [--with-istio] [--with-gatekeeper] [--no-untaint] [--no-tools]
 # Installs: jq, openssl, apparmor-utils, etcd-client, trivy, kubesec, kube-bench, falco (--no-falco to skip),
 # allows scheduling on the control plane, and links `cks-exam` into /usr/local/bin.
+# Optional in-cluster components (opt-in): --with-istio (istiod), --with-gatekeeper (OPA Gatekeeper, see GATEKEEPER_RELEASE below).
 set -euo pipefail
 HERE=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 
-WITH_FALCO=1; WITH_ISTIO=0; UNTAINT=1; TOOLS=1
+WITH_FALCO=1; WITH_ISTIO=0; WITH_GATEKEEPER=0; UNTAINT=1; TOOLS=1
 for a in "$@"; do case $a in
   --with-falco) WITH_FALCO=1 ;;
   --no-falco) WITH_FALCO=0 ;;
   --with-istio) WITH_ISTIO=1 ;;
+  --with-gatekeeper) WITH_GATEKEEPER=1 ;;
   --no-untaint) UNTAINT=0 ;;
   --no-tools) TOOLS=0 ;;
   -h|--help) sed -n '2,5p' "${BASH_SOURCE[0]}"; exit 0 ;;
@@ -114,6 +116,25 @@ install_istio() {   # minimal profile = istiod only: enough for sidecar injectio
   kubectl -n istio-system rollout status deploy/istiod --timeout=180s
 }
 
+# OPA Gatekeeper: the official release manifest, pinned in ONE place (override: GATEKEEPER_RELEASE=release-3.xx ./install.sh --with-gatekeeper).
+GATEKEEPER_RELEASE=${GATEKEEPER_RELEASE:-release-3.22}
+install_gatekeeper() {
+  local tmp url ok=0; tmp=$(mktemp -d) || return 1
+  url=https://raw.githubusercontent.com/open-policy-agent/gatekeeper/$GATEKEEPER_RELEASE/deploy/gatekeeper.yaml
+  kubectl get nodes >/dev/null 2>&1 || { rm -rf "$tmp"; return 1; }                      # only with a reachable cluster
+  fetch "$url" "$tmp/gatekeeper.yaml" || { rm -rf "$tmp"; return 1; }
+  grep -q 'constrainttemplates.templates.gatekeeper.sh' "$tmp/gatekeeper.yaml" || { rm -rf "$tmp"; return 1; }   # an HTML error page is not a manifest
+  # server-side apply: the CRDs are too big for the client-side last-applied annotation
+  kubectl apply --server-side --force-conflicts -f "$tmp/gatekeeper.yaml" || { rm -rf "$tmp"; return 1; }
+  rm -rf "$tmp"
+  kubectl wait --for=condition=Established crd/constrainttemplates.templates.gatekeeper.sh --timeout=90s || return 1
+  # lab cluster: 2 webhook replicas instead of 3 (its namespace-ignore webhook has failurePolicy Fail, so not 1)
+  kubectl -n gatekeeper-system scale deploy/gatekeeper-controller-manager --replicas=2 || true
+  kubectl -n gatekeeper-system rollout status deploy/gatekeeper-controller-manager --timeout=240s && ok=1
+  kubectl -n gatekeeper-system rollout status deploy/gatekeeper-audit --timeout=120s || true      # the audit pod is optional for the question's availability
+  ((ok))
+}
+
 install_falco() {
   # 1) apt package. 2) fallback: static tarball (the built-in modern-eBPF probe needs no kernel module or dkms)
   if fetch https://falco.org/repo/falcosecurity-packages.asc /tmp/falco.asc \
@@ -154,6 +175,7 @@ if ((TOOLS)); then
   command -v kube-bench >/dev/null || step "kube-bench" "https://github.com/aquasecurity/kube-bench/releases" install_kube_bench
   if ((WITH_FALCO)) && ! command -v falco >/dev/null; then step "falco" "https://falco.org/docs/setup/" install_falco; fi
   if ((WITH_ISTIO)) && ! kubectl -n istio-system get deploy istiod >/dev/null 2>&1; then step "istio (minimal profile)" "https://istio.io/latest/docs/setup/getting-started/ (istioctl install --set profile=minimal)" install_istio; fi
+  if ((WITH_GATEKEEPER)) && ! kubectl -n gatekeeper-system get deploy gatekeeper-controller-manager >/dev/null 2>&1; then step "gatekeeper ($GATEKEEPER_RELEASE)" "kubectl apply --server-side -f https://raw.githubusercontent.com/open-policy-agent/gatekeeper/$GATEKEEPER_RELEASE/deploy/gatekeeper.yaml" install_gatekeeper; fi
 fi
 
 if command -v crictl >/dev/null && [[ ! -f /etc/crictl.yaml ]]; then
@@ -183,6 +205,10 @@ for t in kubectl jq openssl trivy bom kubesec kube-bench etcdctl hexdump crictl 
 done
 if [[ -d /sys/kernel/security/apparmor ]]; then echo "  ok       AppArmor enabled in the kernel"
 else echo "  missing  AppArmor in the kernel (/sys/kernel/security/apparmor): the two AppArmor questions are skipped; check: cat /sys/kernel/security/lsm"; fi
+for c in "istio:istio-system:istiod:--with-istio" "gatekeeper:gatekeeper-system:gatekeeper-controller-manager:--with-gatekeeper"; do   # optional in-cluster components: their questions need them
+  IFS=: read -r cn cns cdep cflag <<< "$c"
+  if kubectl -n "$cns" get deploy "$cdep" >/dev/null 2>&1; then printf '  ok       %s (in the cluster)\n' "$cn"; else printf '  missing  %s (optional, in the cluster; its question is skipped. Install: ./install.sh %s)\n' "$cn" "$cflag"; fi
+done
 cat <<EOF
 
 Ready. Start an exam:   sudo cks-exam start
